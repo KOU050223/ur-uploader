@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -42,9 +43,17 @@ func TestJar_空値のCookieは削除する(t *testing.T) {
 	}
 }
 
+// setHome は保存先のホームディレクトリをテスト用に差し替える。
+// os.UserHomeDir は Unix では HOME、Windows では USERPROFILE を見る。
+func setHome(t *testing.T, dir string) {
+	t.Helper()
+	t.Setenv("HOME", dir)
+	t.Setenv("USERPROFILE", dir)
+}
+
 func TestSaveLoad(t *testing.T) {
 	// 保存先をテスト用に差し替える。
-	t.Setenv("HOME", t.TempDir())
+	setHome(t, t.TempDir())
 
 	want := &Credentials{Cookies: []Cookie{
 		{Name: "remember_token", Value: "tok"},
@@ -65,7 +74,7 @@ func TestSaveLoad(t *testing.T) {
 
 func TestSave_権限を0600にする(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 
 	// 先に緩い権限のファイルを作っておく。
 	// os.WriteFile は既存ファイルのモードを変えないため、
@@ -87,6 +96,10 @@ func TestSave_権限を0600にする(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Windows は Unix のパーミッションを持たないため確認できない。
+	if runtime.GOOS == "windows" {
+		return
+	}
 	if perm := st.Mode().Perm(); perm != 0o600 {
 		t.Errorf("権限 = %o, want 600", perm)
 	}
@@ -94,7 +107,7 @@ func TestSave_権限を0600にする(t *testing.T) {
 
 func TestLoad_未ログインを検出する(t *testing.T) {
 	t.Run("ファイルが無い", func(t *testing.T) {
-		t.Setenv("HOME", t.TempDir())
+		setHome(t, t.TempDir())
 		if _, err := Load(); err != ErrNotLoggedIn {
 			t.Errorf("ErrNotLoggedIn を期待したが: %v", err)
 		}
@@ -102,7 +115,7 @@ func TestLoad_未ログインを検出する(t *testing.T) {
 
 	t.Run("remember_tokenが無い", func(t *testing.T) {
 		home := t.TempDir()
-		t.Setenv("HOME", home)
+		setHome(t, home)
 		if err := Save(&Credentials{Cookies: []Cookie{{Name: "user_id", Value: "1"}}}); err != nil {
 			t.Fatal(err)
 		}

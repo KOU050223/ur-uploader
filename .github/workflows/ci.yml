@@ -40,8 +40,19 @@ jobs:
             echo "$unformatted"
             exit 1
           fi
-      - name: goreleaser check
-        uses: goreleaser/goreleaser-action@v6
+      - uses: goreleaser/goreleaser-action@v6
         with:
           version: "~> v2"
-          args: check
+          install-only: true
+      - name: goreleaser check
+        # 非推奨プロパティの使用は終了コード 2 になる。設定としては有効なので警告に留め、
+        # それ以外の失敗（設定の誤り）だけを落とす。
+        run: |
+          set +e
+          goreleaser check
+          code=$?
+          if [ "$code" -eq 2 ]; then
+            echo "::warning file=.goreleaser.yaml::非推奨のプロパティを使用しています（goreleaser check の出力を参照）"
+            exit 0
+          fi
+          exit $code
