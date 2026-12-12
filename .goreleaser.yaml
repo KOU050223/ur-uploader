@@ -65,8 +65,9 @@ homebrew_casks:
       email: bot@goreleaser.com
     hooks:
       post:
-        install: |
-          if system_command("/usr/bin/xattr", args: ["-h"]).exit_status == 0
-            # 未署名バイナリが Gatekeeper に隔離されるのを解除する
-            system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{staged_path}/ur-uploader"]
+        # 未署名バイナリが Gatekeeper に隔離されるのを解除する。
+        # install_steps は Ruby ではなく Homebrew の宣言的 DSL（GoReleaser v2.19 以降）。
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/ur-uploader"]
           end
