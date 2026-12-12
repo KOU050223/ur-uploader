@@ -195,11 +195,17 @@ unityroom 側の仕様変更で動かなくなったときの切り分けにも�
 
 			// 3. ローカルのプロジェクトとエンジン
 			dir, _ := filepath.Abs(f.dir)
-			eng, err := engine.Detect(dir)
+			var eng engine.Engine
 			if f.engineName != "" {
 				eng, err = engine.ByName(f.engineName)
+			} else {
+				eng, err = engine.Detect(dir)
 			}
-			if err != nil {
+			explicit := cmd.Flags().Changed("dir") || f.engineName != ""
+			if err != nil && explicit {
+				// プロジェクトを明示したのに解決できない＝同じ指定の deploy も失敗する。
+				fail("プロジェクト: %v", err)
+			} else if err != nil {
 				fmt.Printf("- プロジェクト: 検出できませんでした (%s)\n", dir)
 			} else {
 				fmt.Printf("✓ プロジェクト: %s (%s)\n", eng.Name(), dir)

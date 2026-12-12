@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestDetect(t *testing.T) {
@@ -144,14 +145,41 @@ func TestCollectUnityBuild_複数あれば曖昧として止める(t *testing.T)
 	}
 }
 
-func TestRemoveUnityArtifacts_成果物以外は消さない(t *testing.T) {
-	dir := t.TempDir()
-	touch(t, dir, "a.loader.js", "a.wasm.gz", "memo.txt")
-	if err := removeUnityArtifacts(dir); err != nil {
+func TestCheckFresh_古い成果物を検出する(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "Build")
+	touch(t, dir, "w.loader.js", "w.framework.js.gz", "w.data.gz", "w.wasm.gz")
+	files, err := CollectUnityBuild(dir)
+	if err != nil {
 		t.Fatal(err)
 	}
-	entries, _ := os.ReadDir(dir)
-	if len(entries) != 1 || entries[0].Name() != "memo.txt" {
-		t.Errorf("残ったファイル = %v", entries)
+	old := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(files["data"], old, old); err != nil {
+		t.Fatal(err)
+	}
+	err = checkFresh(files, time.Now().Add(-time.Minute))
+	if err == nil || !strings.Contains(err.Error(), "w.data.gz") {
+		t.Errorf("err = %v", err)
+	}
+	if err := os.Chtimes(files["data"], time.Now(), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkFresh(files, time.Now().Add(-time.Minute)); err != nil {
+		t.Errorf("更新済みなのに: %v", err)
+	}
+}
+
+func TestUnityExecFrom(t *testing.T) {
+	root := t.TempDir()
+	app := filepath.Join(root, "Unity.app")
+	touch(t, filepath.Join(app, "Contents", "MacOS"), "Unity")
+	if got, err := unityExecFrom(app); err != nil || got != filepath.Join(app, "Contents", "MacOS", "Unity") {
+		t.Errorf(".app: got %q, err %v", got, err)
+	}
+	if _, err := unityExecFrom(root); err == nil {
+		t.Error("ただのディレクトリを受理した")
+	}
+	bin := filepath.Join(app, "Contents", "MacOS", "Unity")
+	if got, err := unityExecFrom(bin); err != nil || got != bin {
+		t.Errorf("ファイル: got %q, err %v", got, err)
 	}
 }

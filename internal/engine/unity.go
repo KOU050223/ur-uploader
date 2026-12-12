@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // Unity は Unity のビルドを扱う。
@@ -26,10 +27,7 @@ func (u *Unity) Detect(dir string) bool {
 // 既定の配置のみを見る。確実なのは --unity-path での明示指定。
 func (u *Unity) resolveExec(explicit string) (string, error) {
 	if explicit != "" {
-		if !exists(explicit) {
-			return "", fmt.Errorf("指定された Unity が見つかりません: %s", explicit)
-		}
-		return explicit, nil
+		return unityExecFrom(explicit)
 	}
 
 	if path, err := exec.LookPath("unity"); err == nil {
@@ -102,12 +100,10 @@ func (u *Unity) Build(ctx context.Context, dir string, opts BuildOptions) (*Arti
 		cmd.Stderr = os.Stderr
 	}
 
-	// 前回の成果物が残っていると、ビルドが出力しなかった場合でも
-	// 古いファイルをアップロードしてしまうため先に消す。
-	// 出力先は利用者が指定できるので、消すのは成果物の拡張子に一致するファイルだけにする。
-	if err := removeUnityArtifacts(filepath.Join(outDir, "Build")); err != nil {
-		return nil, fmt.Errorf("古いビルド成果物を削除できません: %w", err)
-	}
+	// 前回の成果物は消さずに残し、ビルド後に更新時刻で今回の出力かを確かめる。
+	// 消してしまうと、ビルドが失敗したときに前回の成果物まで失われるため。
+	// ファイルシステムの時刻精度を考慮して少しだけ遡った時刻を基準にする。
+	started := time.Now().Add(-2 * time.Second)
 
 	if err := cmd.Run(); err != nil {
 		hint := ""
@@ -120,6 +116,10 @@ func (u *Unity) Build(ctx context.Context, dir string, opts BuildOptions) (*Arti
 	files, err := CollectUnityBuild(outDir)
 	if err != nil {
 		return nil, fmt.Errorf("ビルドは成功しましたが、成果物を確認できません: %w\n"+
+			"  ビルドメソッドが -urOutputPath（%s）に出力しているか確認してください", err, outDir)
+	}
+	if err := checkFresh(files, started); err != nil {
+		return nil, fmt.Errorf("%w\n"+
 			"  ビルドメソッドが -urOutputPath（%s）に出力しているか確認してください", err, outDir)
 	}
 	return &Artifact{Files: files}, nil
@@ -208,27 +208,39 @@ func hasSuffix(names []string, suffix string) bool {
 	return false
 }
 
-// removeUnityArtifacts は dir 内にある前回の成果物（unityroom に送る種類のファイル）を消す。
-func removeUnityArtifacts(dir string) error {
-	entries, err := os.ReadDir(dir)
-	if os.IsNotExist(err) {
-		return nil
-	}
+// unityExecFrom は --unity-path の指定を実行ファイルに解決する。
+// macOS では Unity.app が指定されることが多いため、中の実行ファイルを使う。
+func unityExecFrom(path string) (string, error) {
+	st, err := os.Stat(path)
 	if err != nil {
-		return err
+		return "", fmt.Errorf("指定された Unity が見つかりません: %s", path)
 	}
-	for _, e := range entries {
-		if e.IsDir() {
-			continue
+	if !st.IsDir() {
+		return path, nil
+	}
+	inner := filepath.Join(path, "Contents", "MacOS", "Unity")
+	if st, err := os.Stat(inner); err == nil && !st.IsDir() {
+		return inner, nil
+	}
+	return "", fmt.Errorf("指定された Unity はディレクトリです: %s\n"+
+		"  Unity の実行ファイル（macOS では Unity.app でも可）を指定してください", path)
+}
+
+// checkFresh は成果物が since 以降に更新されたことを確かめる。
+// ビルドメソッドが別の場所に出力した場合に、前回の成果物を誤って送らないため。
+func checkFresh(files map[string]string, since time.Time) error {
+	var stale []string
+	for _, t := range unityTargets {
+		st, err := os.Stat(files[t.key])
+		if err != nil {
+			return err
 		}
-		for _, t := range unityTargets {
-			if strings.HasSuffix(e.Name(), t.suffix) {
-				if err := os.Remove(filepath.Join(dir, e.Name())); err != nil {
-					return err
-				}
-				break
-			}
+		if st.ModTime().Before(since) {
+			stale = append(stale, filepath.Base(files[t.key]))
 		}
+	}
+	if len(stale) > 0 {
+		return fmt.Errorf("今回のビルドで更新されていない成果物があります: %s", strings.Join(stale, ", "))
 	}
 	return nil
 }

@@ -142,8 +142,15 @@ func runDeploy(ctx context.Context, permalink string, f *buildFlags, src source,
 		return err
 	}
 	fmt.Printf("✓ unityroom: %s (%s)\n", permalink, engineLabel(info.Engine))
-	if len(u.gdextensions) > 0 && info.Engine != unityroom.EngineGodot {
-		return fmt.Errorf("GDExtension は Godot のゲームでのみ使えます")
+	if len(u.gdextensions) > 0 {
+		if info.Engine != unityroom.EngineGodot {
+			return fmt.Errorf("GDExtension は Godot のゲームでのみ使えます")
+		}
+		// Web ビルドだけが更新されて GDExtension が古いまま残る事態を避けるため、
+		// ビルドやアップロードより前に検証しておく。
+		if err := client.CheckGDExtensions(ctx, permalink, u.gdextensions); err != nil {
+			return err
+		}
 	}
 
 	files, err := collectFiles(ctx, f, src, info, permalink)

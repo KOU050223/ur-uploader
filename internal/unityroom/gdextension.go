@@ -175,6 +175,16 @@ func (c *Client) postJSON(ctx context.Context, url string, s *gdextensionSession
 	return nil
 }
 
+// CheckGDExtensions はアップロードせずに、ファイルが unityroom の制約を満たすかを確かめる。
+// 他の成果物を送る前に呼び、途中で失敗して一部だけ更新される事態を避けるために使う。
+func (c *Client) CheckGDExtensions(ctx context.Context, permalink string, files []string) error {
+	s, err := c.openGDExtension(ctx, permalink)
+	if err != nil {
+		return c.friendly(err, permalink)
+	}
+	return validateGDExtension(files, s.limits)
+}
+
 // UploadGDExtensions は GDExtension の .so / .wasm ファイルをアップロードする。
 // unityroom 上のパスはファイル名（フォルダなし）になる。
 func (c *Client) UploadGDExtensions(ctx context.Context, permalink string, files []string, onProgress ProgressFunc) error {
