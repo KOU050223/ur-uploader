@@ -5,9 +5,10 @@
 ```bash
 $ ur-uploader deploy my-game
 
+✓ unityroom: my-game (Godot)
 ✓ godot プロジェクトを検出しました
 ✓ ビルド完了 (2.3s)
-✓ アップロード完了
+✓ アップロード完了 (1.2s)
 
 https://unityroom.com/games/my-game
 ```
@@ -19,17 +20,20 @@ https://unityroom.com/games/my-game
 
 ## できること
 
-- **Godot** プロジェクトの Web ビルド → unityroom へのアップロードを1コマンドで
+- **Godot / Unity** の Web ビルド → unityroom へのアップロードを1コマンドで
 - 単一バイナリで動作（ランタイム不要）
-- エンジンの自動判定
+- エンジンの自動判定と、**ビルド前の事前確認**（ログイン状態・unityroom 側のエンジン設定）
+- GDExtension（.so / .wasm）のアップロード
+- サーバーのキャッシュクリア
+- `doctor` による設定・環境の確認
 
-現在の対応状況:
+現在の対応状況（2026-12-12 時点の unityroom で確認）:
 
 | | 状況 |
 |---|---|
-| Godot の Web ビルド | ✅ 対応 |
-| Unity の WebGL ビルド | ⚠️ ビルドのみ（[#1](../../issues/1)） |
-| GDExtension | ❌ 未対応（[#2](../../issues/2)） |
+| Godot の Web ビルド | ✅ 対応（実アップロードで確認済み） |
+| GDExtension | ✅ 対応（実アップロードで確認済み） |
+| Unity の WebGL ビルド | ✅ 対応（Gzip 圧縮のみ。実アップロードは未確認） |
 
 ## インストール
 
@@ -93,19 +97,31 @@ ur-uploader login --manual   # Cookie を自分で貼り付ける
 ur-uploader login --browser /path/to/chrome   # ブラウザを明示指定
 ```
 
-### 2. デプロイ
+### 2. 確認（任意）
+
+```bash
+ur-uploader doctor <game-id>
+```
+
+ログイン状態、unityroom 側のエンジン設定、ビルドに使うエンジンの有無を確認します。
+何もアップロードしません。
+
+### 3. デプロイ
 
 ```bash
 # プロジェクトのディレクトリで
 ur-uploader deploy <game-id>
 ```
 
-`game-id` は unityroom のゲームURLの末尾部分です。
+`game-id` は unityroom のゲームURLの末尾部分です（`ur-uploader games` でも一覧できます）。
 
 ```
 https://unityroom.com/games/my-game
                             ^^^^^^^ これ
 ```
+
+ビルドの前に unityroom 側の設定を確認するため、
+エンジン設定の食い違いやログイン切れでビルド時間を無駄にすることはありません。
 
 ## コマンド
 
@@ -114,19 +130,29 @@ https://unityroom.com/games/my-game
 | `login` | 認証情報を保存する（初回のみ） |
 | `deploy <game-id>` | ビルドしてアップロード |
 | `build` | ビルドのみ |
-| `upload <game-id> --pck <file>` | 既存の成果物をアップロード |
+| `upload <game-id> <path>` | 既存の成果物をアップロード（Godot は pck、Unity は出力フォルダ） |
+| `gdextension upload <game-id> <file>...` | GDExtension の .so / .wasm をアップロード |
+| `gdextension list <game-id>` | アップロード済みの GDExtension を一覧 |
+| `purge-cache <game-id>` | サーバーのキャッシュをクリア |
+| `games` | 自分が管理しているゲームの game-id を一覧 |
+| `doctor [game-id]` | ログイン状態・unityroom 側の設定・ビルド環境を確認 |
 
 ### 主なオプション
 
 ```bash
--C, --dir <path>        プロジェクトのディレクトリ（既定: .）
-    --engine <name>     エンジンを明示指定 (godot|unity)
-    --no-build          ビルドせず既存の成果物を使う
-    --pck <file>        アップロードするファイルを直接指定
--o, --output <dir>      ビルド出力先（既定: export_presets.cfg の設定に従う）
-    --preset <name>     Godot のエクスポートプリセット名（既定: Web 向けを自動選択）
--v, --verbose           エンジンの出力を表示
+-C, --dir <path>          プロジェクトのディレクトリ（既定: .）
+    --engine <name>       エンジンを明示指定 (godot|unity)
+    --no-build            ビルドせず既存の成果物を使う
+    --pck <file>          アップロードする pck を直接指定（Godot）
+    --gdextension <file>  併せて GDExtension をアップロード（複数指定可）
+    --purge-cache         アップロード後にサーバーのキャッシュをクリア
+-o, --output <dir>        ビルド出力先（既定: Godot は export_presets.cfg、Unity は Build/WebGL）
+    --preset <name>       Godot のエクスポートプリセット名（既定: Web 向けを自動選択）
+    --build-method <m>    Unity のビルドメソッド（例: BuildScript.BuildWebGL）
+-v, --verbose             エンジンの出力を表示
 ```
+
+アップロードしたゲームが反映されない場合は `--purge-cache`（または `purge-cache`）を試してください。
 
 ## 事前準備
 
@@ -146,6 +172,67 @@ Godot エディタの「プロジェクト → エクスポート」から追加
 > [!NOTE]
 > Godot の **.NET版は Web エクスポートに非対応**です（unityroom 公式ヘルプに記載）。
 
+#### GDExtension
+
+Web 向けにビルドした `.wasm`（および `.so`）を指定します。
+unityroom 上のパスはファイル名になります。上書き時に必要なため、アップロード後にキャッシュを自動でクリアします。
+
+```bash
+ur-uploader deploy my-game --gdextension bin/libmyext.wasm
+ur-uploader gdextension upload my-game bin/libmyext.wasm   # GDExtension だけを送る
+```
+
+### Unity
+
+unityroom は **Compression Format が Gzip** のビルドのみ受け付けます。
+Player Settings → Publishing Settings で以下を設定してください。
+
+- Compression Format: **Gzip**
+- Decompression Fallback: **無効**
+
+Unity はコマンドラインから WebGL ビルドを直接実行できないため、
+ビルド用の静的メソッドをプロジェクトに用意し、`--build-method` で指定します。
+ur-uploader は出力先を `-urOutputPath` 引数で渡すので、それに従って出力してください。
+
+<details>
+<summary>サンプル: <code>Assets/Editor/BuildScript.cs</code></summary>
+
+```csharp
+using System;
+using System.Linq;
+using UnityEditor;
+
+public static class BuildScript
+{
+    public static void BuildWebGL()
+    {
+        var args = Environment.GetCommandLineArgs();
+        var i = Array.IndexOf(args, "-urOutputPath");
+        var output = i >= 0 && i + 1 < args.Length ? args[i + 1] : "Build/WebGL";
+
+        PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Gzip;
+        PlayerSettings.WebGL.decompressionFallback = false;
+
+        var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
+        {
+            scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray(),
+            locationPathName = output,
+            target = BuildTarget.WebGL,
+        });
+        if (report.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded)
+            EditorApplication.Exit(1);
+    }
+}
+```
+
+</details>
+
+```bash
+ur-uploader deploy my-game --build-method BuildScript.BuildWebGL
+# エディタでビルド済みなら
+ur-uploader upload my-game Build/WebGL
+```
+
 ## 仕組み
 
 ```
@@ -155,8 +242,10 @@ Godot エディタの「プロジェクト → エクスポート」から追加
 アップロードは以下の3ステップで行われます。
 
 1. **GET** アップロード画面から署名付きURLとCSRFトークンを取得
-2. **PUT** オブジェクトストレージへ直接アップロード
+2. **PUT** オブジェクトストレージ（Cloudflare R2）へ直接アップロード
 3. **PATCH** unityroom へ完了を通知
+
+署名付きURLの有効期限は30分です。複数ファイルを送る途中で期限が近づいた場合は、自動で取り直します。
 
 `deploy` はブラウザを使わず HTTP のみで動作するため、軽量で CI でも動きます。
 ブラウザを使うのは `login` のときだけです（OAuth ログインのため）。
