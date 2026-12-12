@@ -6,6 +6,7 @@ ur-uploader deploy my-game     # ビルドしてアップロード
 ```
 
 ```
+✓ unityroom: my-game (Godot)
 ✓ godot プロジェクトを検出しました
 ✓ ビルド完了 (2.3s)
 ✓ アップロード完了
@@ -52,9 +53,7 @@ go install github.com/KOU050223/ur-uploader@latest
 
 ## 既知の制限
 
-- **Godot の Web ビルドのみ対応**です
-  - Unity はビルドまで動きますが、アップロードは未対応です（#1）
-  - GDExtension のアップロードにも未対応です（#2）
+- Unity は **Compression Format が Gzip** のビルドのみ対応です（unityroom の仕様）
 - Godot の **.NET版は Web エクスポート非対応**のため使えません
   （unityroom 公式ヘルプに記載）
 - Google アカウントでのログインが弾かれる場合は、

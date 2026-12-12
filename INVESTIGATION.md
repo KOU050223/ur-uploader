@@ -4,6 +4,10 @@
 
 > 調査完了後、この結果に基づいて Go で実装した。
 > 使い方は [README.md](README.md) を参照。
+>
+> **2026-12-12 再調査**: ストレージの移行、Unity と GDExtension の仕様を実測した。
+> 結果は [7. 再調査（2026-12-12）](#7-再調査2026-12-12) にまとめた。
+> 本文中の ConoHa に関する記述は当時のもの。
 
 ## 結論
 
@@ -41,7 +45,7 @@ Build.pck  1.63KB  2026年08月14日(金) 19時04分55秒
 | `login`（初回認証） | ⚠️ 条件付き | ブラウザ必須。Google要注意（下記） |
 | セッション永続化 | ✅ 実現可能 | `remember_token` で永続。実証済み |
 | ブラウザなしfetch | ✅ 実証済み | Cookieのみで200。UA偽装も不要 |
-| Unity のアップロード仕様 | ❓ 未検証 | Godotのみ確認。複数ファイルの可能性 |
+| Unity のアップロード仕様 | ✅ 判明 | 4ファイル・Gzip必須（2026-12-12、§7） |
 | 規約適合性 | ⚠️ グレー | 明示的禁止はないが下記留意 |
 
 ---
@@ -323,6 +327,8 @@ DOM 変更に強い（data-props は DOM より安定）
 
 ## 6. 次にやるべきこと（優先順）
 
+> 2026-12-12 時点で 1・3 は対応済み（§7）。
+
 Godot 経路はエンドツーエンドで実証済み。**MVP の実装に着手できる状態**。
 
 1. **Unity のアップロード仕様の確認**（Unity対応をやるなら最優先）
@@ -351,3 +357,85 @@ Godot 経路はエンドツーエンドで実証済み。**MVP の実装に着�
 
 **注記**: 調査中の実アップロードは**非公開のテスト用ゲーム**に対してのみ
 実施した。公開設定の変更や、他のゲームへの操作は一切行っていない。
+
+---
+
+## 7. 再調査（2026-12-12）
+
+保存済みの認証情報で各画面を GET し、アップローダの JS（Vite のバンドル）を読んで確認した。
+書き込みを伴う確認は**非公開のテスト用ゲームに対してのみ**行った。
+
+### ストレージが Cloudflare R2 に変わった
+
+署名付きURLが ConoHa（OpenStack Swift の `temp_url_sig`）から、
+**Cloudflare R2 の S3 互換署名付きURL** に変わっていた。
+
+```
+https://<account>.r2.cloudflarestorage.com/unityroom-storage-production/unityroom_production/game/<game_id>/webgl/Build.pck
+  ?X-Amz-Algorithm=AWS4-HMAC-SHA256
+  &X-Amz-Date=20261212T100551Z
+  &X-Amz-Expires=1800                     ← 有効期限 30 分
+  &X-Amz-SignedHeaders=content-type;host  ← gzip のファイルは content-encoding も含む
+  &X-Amz-Signature=...
+```
+
+- GET → PUT → PATCH の手順と、PATCH のヘッダ（`X-CSRF-Token`、`redirect: manual`）は**変わっていない**
+- `Content-Type`（と `Content-Encoding`）が署名に含まれるため、
+  `data-props` の値を**そのまま**送る必要がある
+- 期限判定はリクエスト受付時。複数ファイルを順に送る途中で期限が近づいたら、
+  GET し直して新しいURLとCSRFトークン（とセッション）を使う（`internal/unityroom/webgl.go`）
+- 実装を変えずに Godot の実アップロードが成功することを確認した
+
+### Unity のアップロード仕様（#1）
+
+エンジンを Unity に設定したゲームでは、別のアップローダ `WebglFolderUploader-*.js` が使われる。
+通信は Godot と同じ3ステップで、`targets` が4件になる。
+
+| key | fileExtension | contentType | contentEncoding |
+|---|---|---|---|
+| `loader` | `.loader.js` | `application/javascript` | なし |
+| `wasmframework` | `.framework.js.gz` | `application/javascript` | `gzip` |
+| `data` | `.data.gz` | `application/octet-stream` | `gzip` |
+| `wasmcode` | `.wasm.gz` | `application/wasm` | `gzip` |
+
+- Web UI は `Build` フォルダごとドロップさせ、`Build/` 直下のファイルを拡張子で照合する
+- 見つからないときの案内文に「Compression Format が Gzip に設定されている」とあり、
+  **Gzip 必須**であることの一次情報になる（Brotli / 非圧縮 / Decompression Fallback は不可）
+- ストレージ上の名前は `webgl.loader.js` などに固定。ローカルのファイル名は何でもよい
+
+### GDExtension の仕様（#2）
+
+`/games/<id>/settings/gdextensions` の `#gdextensions-uploader` の `data` 属性（単一引用符）に
+制限値が入っている: `{"permalink":"...","max_file_size":104857600,"max_file_count":20}`。
+CSRF トークンは `<meta name="csrf-token">` のもの。通信は Web ビルドと別系統の JSON API。
+
+```
+POST {base}/upload_url       {"path":"libfoo.wasm","file_size":123}  → {"put_path":"...","content_type":"..."}
+PUT  {put_path}              Content-Type: {content_type}（あれば）
+POST {base}/upload_complete  {"path":"libfoo.wasm"}   ← content_type があればファイルごと
+POST {base}/upload_complete  （本文なし）               ← 無ければ全ファイル送信後に1回
+GET  {base}/files.json       → {"files":[{"path","size","last_modified"}]}
+DELETE {base}/file.json?path=...  /  DELETE {base}/files.json
+```
+
+- パスは `.so` / `.wasm` のみ、`^[a-zA-Z0-9()_./-]+$`。Web UI はフォルダを受け付けない
+- 実アップロード → 一覧 → 削除 まで確認した
+
+### サーバーのキャッシュクリア
+
+Web ビルド・GDExtension の両画面に「サーバーのキャッシュをクリア」ボタンがある。
+いずれも Rails の `button_to`（フォーム内の `authenticity_token` を POST、成功は 302）。
+
+| 対象 | action |
+|---|---|
+| Web ビルド | `/games/<id>/settings/webgl_upload/cache_purge` |
+| GDExtension | `/games/<id>/settings/gdextensions/purge_cache` |
+
+GDExtension の画面には「上書きアップロードした場合は必ず押してください」とあるため、
+GDExtension のアップロード後は自動で実行する。
+
+### その他
+
+- Cloudflare が `Python-urllib` の User-Agent を 403（Error 1010）で弾く。
+  Go の既定 UA や独自 UA は通る。実装では `ur-uploader/<version>` を名乗る
+- 自分のゲーム一覧は `/settings/games` から取得できる

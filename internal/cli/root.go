@@ -25,10 +25,11 @@ func NewRootCommand() *cobra.Command {
 		Short: "unityroom へのゲームアップロードを自動化する非公式CLI",
 		Long: `ur-uploader は unityroom へのゲームアップロードを自動化する非公式ツールです。
 
-Godot でビルドし、unityroom にアップロードするまでを1コマンドで実行します。
+Godot / Unity でビルドし、unityroom にアップロードするまでを1コマンドで実行します。
 
   ur-uploader login              初回のログイン（ブラウザが開きます）
   ur-uploader deploy <game-id>   ビルドしてアップロード
+  ur-uploader doctor <game-id>   設定と環境の確認（何もアップロードしません）
 
 これは非公式ツールであり、unityroom 運営とは関係ありません。`,
 		Version:       version,
@@ -41,6 +42,10 @@ Godot でビルドし、unityroom にアップロードするまでを1コマン
 		newDeployCommand(),
 		newUploadCommand(),
 		newBuildCommand(),
+		newGDExtensionCommand(),
+		newPurgeCacheCommand(),
+		newGamesCommand(),
+		newDoctorCommand(),
 	)
 	return root
 }

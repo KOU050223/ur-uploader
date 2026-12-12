@@ -30,6 +30,18 @@ const RequiredCookie = "remember_token"
 // ErrNotLoggedIn は認証情報が無い、または不完全な場合に返る。
 var ErrNotLoggedIn = errors.New("ログインしていません。`ur-uploader login` を実行してください")
 
+// ErrSessionExpired は認証情報は保存されているが、unityroom に受け付けられなかった場合に返る。
+// errors.Is(err, ErrNotLoggedIn) も真になる。
+var ErrSessionExpired error = sessionExpired{}
+
+type sessionExpired struct{}
+
+func (sessionExpired) Error() string {
+	return "ログインの有効期限が切れたか、認証情報が無効です。`ur-uploader login` で再ログインしてください"
+}
+
+func (sessionExpired) Is(target error) bool { return target == ErrNotLoggedIn }
+
 // Dir は認証情報の保存先ディレクトリを返す。
 func Dir() (string, error) {
 	home, err := os.UserHomeDir()

@@ -85,8 +85,10 @@ func TestPckPath(t *testing.T) {
 }
 
 func TestPckPathAbsolute(t *testing.T) {
-	p := ExportPreset{ExportPath: "/out/game.html"}
-	if got := p.PckPath("/proj"); got != filepath.Join("/out", "game.pck") {
+	// "/out" は Windows では絶対パスにならないため、OS ごとの絶対パスを使う。
+	out := filepath.Join(t.TempDir(), "out")
+	p := ExportPreset{ExportPath: filepath.Join(out, "game.html")}
+	if got := p.PckPath("/proj"); got != filepath.Join(out, "game.pck") {
 		t.Errorf("絶対パスが尊重されない: %q", got)
 	}
 }
