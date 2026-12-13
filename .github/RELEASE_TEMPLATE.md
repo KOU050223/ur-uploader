@@ -23,7 +23,7 @@ https://unityroom.com/games/my-game
 
 ### Windows
 
-[![Windows 版をダウンロード](https://img.shields.io/badge/Windows-ur--uploader.exe%20をダウンロード-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/KOU050223/ur-uploader/releases/latest/download/ur-uploader.exe)
+[![Windows 版をダウンロード](https://img.shields.io/badge/Windows-ur--uploader.exe%20をダウンロード-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/KOU050223/ur-uploader/releases/download/__TAG__/ur-uploader.exe)
 
 下の Assets にある `ur-uploader.exe` をダウンロードしてください。展開やインストールは不要です。
 ゲームのプロジェクトフォルダーに置き、そのフォルダーで PowerShell を開いて実行します。
