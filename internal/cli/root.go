@@ -18,6 +18,24 @@ func SetVersion(v string) {
 	}
 }
 
+func init() {
+	// Windows でエクスプローラーからダブルクリックされたときに出す案内（他の OS では使われない）。
+	// 表示時間を 0 にすると、5 秒で閉じずに Enter を待つ。
+	cobra.MousetrapHelpText = `ur-uploader はコマンドラインツールです。ダブルクリックでは使えません。
+
+使い方:
+  1. ur-uploader.exe をゲームのプロジェクトフォルダーに置く
+     （Godot は project.godot、Unity は Assets フォルダーがある場所）
+  2. そのフォルダーをエクスプローラーで開き、アドレスバーに powershell と入力して Enter
+  3. 開いたウィンドウで次のように実行する
+
+     .\ur-uploader.exe login
+     .\ur-uploader.exe deploy <ゲームID>
+
+詳しくは https://github.com/KOU050223/ur-uploader を参照してください。`
+	cobra.MousetrapDisplayDuration = 0
+}
+
 // NewRootCommand はルートコマンドを作る。
 func NewRootCommand() *cobra.Command {
 	root := &cobra.Command{

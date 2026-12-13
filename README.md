@@ -37,15 +37,45 @@ https://unityroom.com/games/my-game
 
 ## インストール
 
-### Homebrew（macOS / Linux）
+### Windows
+
+[![Windows 版をダウンロード](https://img.shields.io/badge/Windows-ur--uploader.exe%20をダウンロード-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/KOU050223/ur-uploader/releases/latest/download/ur-uploader.exe)
+
+ボタンから最新版の `ur-uploader.exe` を直接ダウンロードできます。展開やインストールは不要です。
+
+1. ダウンロードした `ur-uploader.exe` を、ゲームのプロジェクトフォルダーに置く
+   （Godot は `project.godot`、Unity は `Assets` フォルダーがある場所）
+2. そのフォルダーをエクスプローラーで開き、アドレスバーに `powershell` と入力して Enter
+3. 開いたウィンドウで実行する
+
+```powershell
+.\ur-uploader.exe login
+.\ur-uploader.exe deploy my-game
+```
+
+> [!NOTE]
+> 署名のないアプリのため、初回の実行時に「Windows によって PC が保護されました」と表示されることがあります。
+> 「詳細情報」→「実行」で起動できます。
+> Git で管理しているプロジェクトでは、`ur-uploader.exe` を `.gitignore` に追加してください。
+
+どのフォルダーからでも `ur-uploader` で呼び出したい場合は、exe を任意のフォルダーに置き、そのフォルダーを環境変数 `PATH` に追加してください。
+
+### macOS / Linux（Homebrew）
 
 ```bash
 brew install --cask KOU050223/tap/ur-uploader
 ```
 
-### バイナリをダウンロード
+### その他のバイナリ
 
-[Releases](../../releases) から各OS向けのバイナリを取得してください。
+[最新のリリース](https://github.com/KOU050223/ur-uploader/releases/latest)の Assets から、お使いの環境のファイルをダウンロードして展開し、PATH の通った場所に置いてください。
+
+| OS | ファイル |
+|---|---|
+| macOS (Apple Silicon) | `ur-uploader_<バージョン>_darwin_arm64.tar.gz` |
+| macOS (Intel) | `ur-uploader_<バージョン>_darwin_amd64.tar.gz` |
+| Linux | `ur-uploader_<バージョン>_linux_amd64.tar.gz` / `linux_arm64.tar.gz` |
+| Windows（zip 版） | `ur-uploader_<バージョン>_windows_amd64.zip` |
 
 ### go install
 

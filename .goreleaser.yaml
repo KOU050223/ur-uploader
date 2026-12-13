@@ -39,6 +39,19 @@ archives:
       - README.md
       - LICENSE
 
+  # Windows 向けに展開不要の ur-uploader.exe をそのまま置く。名前にバージョンも
+  # アーキテクチャも含めないので、releases/latest/download/ur-uploader.exe で常に最新版を
+  # 直接取得でき、利用者が名前を変える必要もない（Windows は amd64 のみビルドしている。
+  # arm64 を追加するときは名前の衝突に注意）。
+  - id: windows-exe
+    formats: [binary]
+    name_template: "{{ .ProjectName }}"
+    format_overrides:
+      - goos: darwin
+        formats: [none]
+      - goos: linux
+        formats: [none]
+
 checksum:
   name_template: "checksums.txt"
 
@@ -50,6 +63,8 @@ release:
 
 homebrew_casks:
   - name: ur-uploader
+    # Windows 用の .exe（windows-exe）は Cask に含めない
+    ids: [default]
     # v1.0.0-rc1 のようなプレリリースで tap を上書きしない
     skip_upload: auto
     homepage: "https://github.com/KOU050223/ur-uploader"
