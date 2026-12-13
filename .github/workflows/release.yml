@@ -46,7 +46,8 @@ jobs:
         run: |
           {
             echo "RELEASE_HEADER<<__EOF__"
-            cat .github/RELEASE_TEMPLATE.md
+            # __TAG__ をこのリリースのタグに置き換え、表示中の版の成果物を指すリンクにする
+            sed "s/__TAG__/${GITHUB_REF_NAME}/g" .github/RELEASE_TEMPLATE.md
             echo "__EOF__"
           } >> "$GITHUB_ENV"
 

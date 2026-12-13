@@ -21,20 +21,35 @@ https://unityroom.com/games/my-game
 
 ## インストール
 
-macOS / Linux は Homebrew が最も簡単です。
+### Windows
+
+[![Windows 版をダウンロード](https://img.shields.io/badge/Windows-ur--uploader.exe%20をダウンロード-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/KOU050223/ur-uploader/releases/download/__TAG__/ur-uploader.exe)
+
+下の Assets にある `ur-uploader.exe` をダウンロードしてください。展開やインストールは不要です。
+ゲームのプロジェクトフォルダーに置き、そのフォルダーで PowerShell を開いて実行します。
+
+```powershell
+.\ur-uploader.exe login
+.\ur-uploader.exe deploy my-game
+```
+
+初回に「Windows によって PC が保護されました」と表示されたら、「詳細情報」→「実行」で起動できます。
+
+### macOS / Linux
+
+Homebrew が最も簡単です。
 
 ```bash
 brew install --cask KOU050223/tap/ur-uploader
 ```
 
-または、下の Assets からお使いの環境のファイルをダウンロードし、
+Homebrew を使わない場合は、下の Assets からお使いの環境の tar.gz をダウンロードし、
 展開して PATH の通った場所に置いてください。
 
 | OS | ファイル |
 |---|---|
 | macOS (Apple Silicon) | `darwin_arm64` |
 | macOS (Intel) | `darwin_amd64` |
-| Windows | `windows_amd64` |
 | Linux | `linux_amd64` / `linux_arm64` |
 
 Go をお使いなら以下でも入ります。
