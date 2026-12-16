@@ -27,6 +27,18 @@ type Credentials struct {
 // _unity-room_session はアクセスごとに再発行される一時的なものなので保存しない。
 const RequiredCookie = "remember_token"
 
+// UserIDCookie はログイン中のユーザーを示す署名付き Cookie。
+// remember_token だけを送ってもログイン状態にならず、これも必要になる（2026-12-13 に確認）。
+const UserIDCookie = "user_id"
+
+// requiredCookies はログインに最低限必要な Cookie。
+var requiredCookies = []string{RequiredCookie, UserIDCookie}
+
+// EnvToken は認証情報を渡す環境変数の名前。
+// CI など auth.json を置けない環境で使い、設定されていれば auth.json より優先する。
+// 値は `ur-uploader token` が出力する Cookie 形式の文字列（"remember_token=...; user_id=..."）。
+const EnvToken = "UR_UPLOADER_TOKEN"
+
 // ErrNotLoggedIn は認証情報が無い、または不完全な場合に返る。
 var ErrNotLoggedIn = errors.New("ログインしていません。`ur-uploader login` を実行してください")
 
@@ -37,6 +49,10 @@ var ErrSessionExpired error = sessionExpired{}
 type sessionExpired struct{}
 
 func (sessionExpired) Error() string {
+	if FromEnv() {
+		return "ログインの有効期限が切れたか、環境変数 " + EnvToken + " の認証情報が無効です。" +
+			"手元で `ur-uploader login` をやり直し、`ur-uploader token` の出力でシークレットを更新してください"
+	}
 	return "ログインの有効期限が切れたか、認証情報が無効です。`ur-uploader login` で再ログインしてください"
 }
 
@@ -86,8 +102,41 @@ func Save(c *Credentials) error {
 	return nil
 }
 
-// Load は保存済みの認証情報を読み込む。
+// FromEnv は認証情報を環境変数から読むかどうかを返す。
+func FromEnv() bool {
+	return strings.TrimSpace(os.Getenv(EnvToken)) != ""
+}
+
+// ParseCookies は "name=value; name=value" 形式の文字列を Cookie の一覧にする。
+// 前後の空白や改行は取り除く。
+func ParseCookies(s string) []Cookie {
+	var cookies []Cookie
+	for _, part := range strings.Split(s, ";") {
+		name, value, ok := strings.Cut(strings.TrimSpace(part), "=")
+		if !ok {
+			continue
+		}
+		name, value = strings.TrimSpace(name), strings.TrimSpace(value)
+		if name == "" || value == "" {
+			continue
+		}
+		cookies = append(cookies, Cookie{Name: name, Value: value})
+	}
+	return cookies
+}
+
+// Load は認証情報を読み込む。
+// 環境変数 UR_UPLOADER_TOKEN があればそれを使い、無ければ保存済みの auth.json を読む。
 func Load() (*Credentials, error) {
+	if FromEnv() {
+		c := &Credentials{Cookies: ParseCookies(os.Getenv(EnvToken))}
+		if missing := c.missing(); len(missing) > 0 {
+			return nil, fmt.Errorf("環境変数 %s に %s がありません。"+
+				"`ur-uploader token` の出力をそのまま設定してください", EnvToken, strings.Join(missing, ", "))
+		}
+		return c, nil
+	}
+
 	path, err := Path()
 	if err != nil {
 		return nil, err
@@ -105,10 +154,21 @@ func Load() (*Credentials, error) {
 	if err := json.Unmarshal(data, &c); err != nil {
 		return nil, fmt.Errorf("認証情報が壊れています (%s): %w", path, err)
 	}
-	if !c.has(RequiredCookie) {
+	if len(c.missing()) > 0 {
 		return nil, ErrNotLoggedIn
 	}
 	return &c, nil
+}
+
+// missing はログインに必要なのに含まれていない Cookie 名を返す。
+func (c *Credentials) missing() []string {
+	var names []string
+	for _, name := range requiredCookies {
+		if !c.has(name) {
+			names = append(names, name)
+		}
+	}
+	return names
 }
 
 func (c *Credentials) has(name string) bool {

@@ -95,6 +95,7 @@ ur-uploader login
 ログインを検知すると自動的に認証情報を保存し、ブラウザを閉じます。
 
 認証情報は `~/.ur-uploader/auth.json` に保存されます（パーミッション 0600）。
+CI で使う場合は [CI で使う](#ci-で使う) を参照してください。
 
 > [!NOTE]
 > ブラウザは同梱していません。お使いの **Chrome / Edge / Brave** を使います。
@@ -158,6 +159,7 @@ https://unityroom.com/games/my-game
 | コマンド | 説明 |
 |---|---|
 | `login` | 認証情報を保存する（初回のみ） |
+| `token` | CI 用に、保存済みの認証情報を1行で出力する |
 | `deploy <game-id>` | ビルドしてアップロード |
 | `build` | ビルドのみ |
 | `upload <game-id> <path>` | 既存の成果物をアップロード（Godot は pck、Unity は出力フォルダ） |
@@ -262,6 +264,62 @@ ur-uploader deploy my-game --build-method BuildScript.BuildWebGL
 # エディタでビルド済みなら
 ur-uploader upload my-game Build/WebGL
 ```
+
+## CI で使う
+
+`deploy` はブラウザを使わないので、CI でも動きます。
+CI でブラウザを使ったログインはできないため、手元で `login` して得た認証情報を環境変数 `UR_UPLOADER_TOKEN` で渡します。
+
+### 1. 認証情報をシークレットに登録する
+
+手元で `login` を済ませてから、`token` の出力をシークレットに登録します。
+
+```bash
+ur-uploader token | gh secret set UR_UPLOADER_TOKEN
+```
+
+値は `remember_token=...; user_id=...` の形式の1行です。
+`UR_UPLOADER_TOKEN` が設定されていると、`~/.ur-uploader/auth.json` より優先して使います。
+
+> [!WARNING]
+> この値はログイン状態そのものです。持っている人は誰でもあなたとして unityroom を操作できます。
+> - ログに出したり、リポジトリにコミットしたりしないでください
+> - フォークからの pull request で動くワークフローには渡さないでください
+> - CI で「有効期限が切れた」と出たら、手元で `login` し直し、同じ手順でシークレットを更新してください
+
+### 2. ワークフローの例（GitHub Actions・Godot）
+
+```yaml
+name: deploy
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # Godot 本体と Web 用のエクスポートテンプレートを用意する（方法は任意）。
+      # godot コマンドが PATH から呼べれば ur-uploader が使います。
+
+      - name: ur-uploader を入れる
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download -R KOU050223/ur-uploader -p '*_linux_amd64.tar.gz' -O - | tar -xz ur-uploader
+          sudo mv ur-uploader /usr/local/bin/
+
+      - name: unityroom にデプロイ
+        env:
+          UR_UPLOADER_TOKEN: ${{ secrets.UR_UPLOADER_TOKEN }}
+        run: ur-uploader deploy my-game --purge-cache
+```
+
+ビルドを別のステップで済ませている場合は、`ur-uploader upload my-game <pck またはフォルダ>` でアップロードだけを行えます。
+設定を確かめたいときは、同じ環境変数を付けて `ur-uploader doctor my-game` を実行してください。
 
 ## 仕組み
 

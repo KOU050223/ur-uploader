@@ -57,6 +57,7 @@ Godot / Unity でビルドし、unityroom にアップロードするまでを1�
 
 	root.AddCommand(
 		newLoginCommand(),
+		newTokenCommand(),
 		newDeployCommand(),
 		newUploadCommand(),
 		newBuildCommand(),
