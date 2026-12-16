@@ -124,3 +124,52 @@ func TestLoad_未ログインを検出する(t *testing.T) {
 		}
 	})
 }
+
+func TestLoad_環境変数を優先する(t *testing.T) {
+	setHome(t, t.TempDir())
+	if err := Save(&Credentials{Cookies: []Cookie{
+		{Name: "remember_token", Value: "file"}, {Name: "user_id", Value: "1"},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv(EnvToken, " remember_token=env; user_id=abc%3D%3D--sig\n")
+	c, err := Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if got, want := c.Header(), "remember_token=env; user_id=abc%3D%3D--sig"; got != want {
+		t.Errorf("Header = %q, want %q", got, want)
+	}
+}
+
+func TestLoad_環境変数にuser_idが無ければエラー(t *testing.T) {
+	setHome(t, t.TempDir())
+	// remember_token だけではログイン状態にならない。
+	t.Setenv(EnvToken, "remember_token=env")
+	_, err := Load()
+	if err == nil || !strings.Contains(err.Error(), "user_id") {
+		t.Errorf("user_id 不足のエラーを期待したが: %v", err)
+	}
+}
+
+func TestLoad_環境変数が空ならファイルを読む(t *testing.T) {
+	setHome(t, t.TempDir())
+	t.Setenv(EnvToken, "  ")
+	if FromEnv() {
+		t.Error("空白だけの値で FromEnv が真")
+	}
+	if _, err := Load(); err != ErrNotLoggedIn {
+		t.Errorf("ErrNotLoggedIn を期待したが: %v", err)
+	}
+}
+
+func TestLoad_user_idが無ければ未ログイン(t *testing.T) {
+	setHome(t, t.TempDir())
+	if err := Save(&Credentials{Cookies: []Cookie{{Name: "remember_token", Value: "t"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(); err != ErrNotLoggedIn {
+		t.Errorf("ErrNotLoggedIn を期待したが: %v", err)
+	}
+}
