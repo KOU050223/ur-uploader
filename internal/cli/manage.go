@@ -218,7 +218,7 @@ unityroom 側の仕様変更で動かなくなったときの切り分けにも�
 				if eng.Name() == "unity" {
 					exec = f.unityPath
 				}
-				if p, err := engine.FindExecutable(eng, exec); err != nil {
+				if p, err := engine.FindExecutable(eng, dir, exec); err != nil {
 					fail("%v", err)
 				} else {
 					fmt.Printf("✓ %s: %s\n", eng.Name(), p)

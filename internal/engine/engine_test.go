@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 )
 
 func TestDetect(t *testing.T) {
@@ -145,27 +144,80 @@ func TestCollectUnityBuild_複数あれば曖昧として止める(t *testing.T)
 	}
 }
 
-func TestCheckFresh_古い成果物を検出する(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "Build")
-	touch(t, dir, "w.loader.js", "w.framework.js.gz", "w.data.gz", "w.wasm.gz")
-	files, err := CollectUnityBuild(dir)
-	if err != nil {
-		t.Fatal(err)
+func TestStashUnityBuild(t *testing.T) {
+	setup := func(t *testing.T) (string, map[string]string) {
+		out := t.TempDir()
+		touch(t, filepath.Join(out, "Build"), "w.loader.js", "w.framework.js.gz", "w.data.gz", "w.wasm.gz")
+		files, err := CollectUnityBuild(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		mustWrite(t, files["data"], "previous")
+		return out, files
 	}
-	old := time.Now().Add(-time.Hour)
-	if err := os.Chtimes(files["data"], old, old); err != nil {
-		t.Fatal(err)
+	noStash := func(t *testing.T, out string) {
+		t.Helper()
+		if left, _ := filepath.Glob(filepath.Join(out, ".ur-previous-*")); len(left) > 0 {
+			t.Errorf("退避先が残っている: %v", left)
+		}
 	}
-	err = checkFresh(files, time.Now().Add(-time.Minute))
-	if err == nil || !strings.Contains(err.Error(), "w.data.gz") {
-		t.Errorf("err = %v", err)
-	}
-	if err := os.Chtimes(files["data"], time.Now(), time.Now()); err != nil {
-		t.Fatal(err)
-	}
-	if err := checkFresh(files, time.Now().Add(-time.Minute)); err != nil {
-		t.Errorf("更新済みなのに: %v", err)
-	}
+
+	t.Run("出力されなければ前回の成果物を使わず元に戻す", func(t *testing.T) {
+		out, files := setup(t)
+		restore, _, err := stashUnityBuild(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := CollectUnityBuild(out); err == nil {
+			t.Error("前回の成果物を今回のものとして扱った")
+		}
+		if err := restore(); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := os.ReadFile(files["data"]); err != nil || string(got) != "previous" {
+			t.Errorf("戻っていない: %q, err %v", got, err)
+		}
+		noStash(t, out)
+	})
+
+	t.Run("今回の出力は上書きしない", func(t *testing.T) {
+		out, files := setup(t)
+		restore, _, err := stashUnityBuild(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		mustWrite(t, files["data"], "new")
+		if err := restore(); err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := os.ReadFile(files["data"]); string(got) != "new" {
+			t.Errorf("今回の出力を上書きした: %q", got)
+		}
+		if !exists(files["loader"]) {
+			t.Error("残りの成果物が戻っていない")
+		}
+	})
+
+	t.Run("成功したら退避先を片付ける", func(t *testing.T) {
+		out, _ := setup(t)
+		_, discard, err := stashUnityBuild(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		discard()
+		noStash(t, out)
+	})
+
+	t.Run("前回の成果物が無くてもよい", func(t *testing.T) {
+		restore, discard, err := stashUnityBuild(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := restore(); err != nil {
+			t.Error(err)
+		}
+		discard()
+	})
 }
 
 func TestUnityExecFrom(t *testing.T) {
@@ -181,5 +233,65 @@ func TestUnityExecFrom(t *testing.T) {
 	bin := filepath.Join(app, "Contents", "MacOS", "Unity")
 	if got, err := unityExecFrom(bin); err != nil || got != bin {
 		t.Errorf("ファイル: got %q, err %v", got, err)
+	}
+}
+
+func TestProjectUnityVersion(t *testing.T) {
+	dir := t.TempDir()
+	if got := projectUnityVersion(dir); got != "" {
+		t.Errorf("ファイルなし: got %q", got)
+	}
+	mustMkdir(t, filepath.Join(dir, "ProjectSettings"))
+	mustWrite(t, filepath.Join(dir, "ProjectSettings", "ProjectVersion.txt"),
+		"m_EditorVersion: 6000.7.1f1\r\nm_EditorVersionWithRevision: 6000.7.1f1 (d6f3d73be958)\r\n")
+	if got := projectUnityVersion(dir); got != "6000.7.1f1" {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestFindUnityEditor(t *testing.T) {
+	hub := t.TempDir()
+	hubExec := func(v string) string {
+		return filepath.Join(hub, v, "Unity.app", "Contents", "MacOS", "Unity")
+	}
+	touch(t, filepath.Dir(hubExec("6000.3.1f1")), "Unity")
+	touch(t, filepath.Dir(hubExec("6000.7.1f1")), "Unity")
+
+	// Unity CLI（小文字の unity）が PATH にあっても、エディタとして使わない。
+	bin := t.TempDir()
+	for _, name := range []string{"unity", "unity.exe"} {
+		if err := os.WriteFile(filepath.Join(bin, name), nil, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", bin)
+
+	for version, want := range map[string]string{
+		"6000.3.1f1": hubExec("6000.3.1f1"), // 最新でなくてもプロジェクトに合わせる
+		"":           hubExec("6000.7.1f1"), // 不明なら新しいもの
+	} {
+		if got, err := findUnityEditor(hub, version); err != nil || got != want {
+			t.Errorf("version %q: got %q, err %v", version, got, err)
+		}
+	}
+
+	_, err := findUnityEditor(hub, "6000.5.0f1")
+	if err == nil || !strings.Contains(err.Error(), "6000.5.0f1") || !strings.Contains(err.Error(), "6000.7.1f1") {
+		t.Errorf("同じバージョンが無い: err %v", err)
+	}
+	if got, err := findUnityEditor(t.TempDir(), ""); err == nil {
+		t.Errorf("CLI しか無いのに受理した: %q", got)
+	}
+}
+
+func TestIsUnityEditor_リンク先の名前で見分ける(t *testing.T) {
+	dir := t.TempDir()
+	touch(t, filepath.Join(dir, "app"), "Unity")
+	link := filepath.Join(dir, "unity")
+	if err := os.Symlink(filepath.Join(dir, "app", "Unity"), link); err != nil {
+		t.Skipf("シンボリックリンクを作れない環境: %v", err)
+	}
+	if !isUnityEditor(link) {
+		t.Error("エディタへのリンクを受理しなかった")
 	}
 }
