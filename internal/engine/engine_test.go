@@ -1,8 +1,10 @@
 package engine
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -252,10 +254,10 @@ func TestProjectUnityVersion(t *testing.T) {
 func TestFindUnityEditor(t *testing.T) {
 	hub := t.TempDir()
 	hubExec := func(v string) string {
-		return filepath.Join(hub, v, "Unity.app", "Contents", "MacOS", "Unity")
+		return filepath.Join(hub, v, hubEditorExec(runtime.GOOS))
 	}
-	touch(t, filepath.Dir(hubExec("6000.3.1f1")), "Unity")
-	touch(t, filepath.Dir(hubExec("6000.7.1f1")), "Unity")
+	touch(t, filepath.Dir(hubExec("6000.3.1f1")), filepath.Base(hubExec("6000.3.1f1")))
+	touch(t, filepath.Dir(hubExec("6000.7.1f1")), filepath.Base(hubExec("6000.7.1f1")))
 
 	// Unity CLI（小文字の unity）が PATH にあっても、エディタとして使わない。
 	bin := t.TempDir()
@@ -270,17 +272,83 @@ func TestFindUnityEditor(t *testing.T) {
 		"6000.3.1f1": hubExec("6000.3.1f1"), // 最新でなくてもプロジェクトに合わせる
 		"":           hubExec("6000.7.1f1"), // 不明なら新しいもの
 	} {
-		if got, err := findUnityEditor(hub, version); err != nil || got != want {
+		if got, err := findUnityEditor([]string{hub}, version); err != nil || got != want {
 			t.Errorf("version %q: got %q, err %v", version, got, err)
 		}
 	}
 
-	_, err := findUnityEditor(hub, "6000.5.0f1")
+	_, err := findUnityEditor([]string{hub}, "6000.5.0f1")
 	if err == nil || !strings.Contains(err.Error(), "6000.5.0f1") || !strings.Contains(err.Error(), "6000.7.1f1") {
 		t.Errorf("同じバージョンが無い: err %v", err)
 	}
-	if got, err := findUnityEditor(t.TempDir(), ""); err == nil {
+	if got, err := findUnityEditor([]string{t.TempDir()}, ""); err == nil {
 		t.Errorf("CLI しか無いのに受理した: %q", got)
+	}
+}
+
+func TestUnityHubの場所(t *testing.T) {
+	for _, c := range []struct{ goos, home, programFiles, dir, exec string }{
+		{"darwin", "/Users/a", "", "/Applications/Unity/Hub/Editor", "Unity.app/Contents/MacOS/Unity"},
+		{"windows", "", "D:/Programs", "D:/Programs/Unity/Hub/Editor", "Editor/Unity.exe"},
+		{"linux", "/home/a", "", "/home/a/Unity/Hub/Editor", "Editor/Unity"},
+		{"linux", "", "", "", "Editor/Unity"},
+	} {
+		if got := filepath.ToSlash(defaultHubDir(c.goos, c.home, c.programFiles)); got != c.dir {
+			t.Errorf("%s: dir = %q, want %q", c.goos, got, c.dir)
+		}
+		if got := filepath.ToSlash(hubEditorExec(c.goos)); got != c.exec {
+			t.Errorf("%s: exec = %q, want %q", c.goos, got, c.exec)
+		}
+	}
+}
+
+// 実行中の OS の環境変数と設定ファイルから、実際に見つけられることを確かめる。
+func TestUnityResolveExec_Hubから探す(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("HOME", root)
+	t.Setenv("USERPROFILE", root)
+	t.Setenv("XDG_CONFIG_HOME", "")
+	t.Setenv("AppData", filepath.Join(root, "AppData"))
+	t.Setenv("ProgramFiles", filepath.Join(root, "Program Files"))
+	t.Setenv("PATH", "")
+
+	install := func(hub, version string) string {
+		p := filepath.Join(hub, version, hubEditorExec(runtime.GOOS))
+		touch(t, filepath.Dir(p), filepath.Base(p))
+		return p
+	}
+	check := func(version, want string) {
+		t.Helper()
+		project := t.TempDir()
+		mustMkdir(t, filepath.Join(project, "ProjectSettings"))
+		mustWrite(t, filepath.Join(project, "ProjectSettings", "ProjectVersion.txt"), "m_EditorVersion: "+version+"\n")
+		if got, err := (&Unity{}).resolveExec("", project); err != nil || got != want {
+			t.Errorf("%s: got %q, err %v\nwant %q", version, got, err, want)
+		}
+	}
+
+	// 既定の場所。macOS は固定のパスなので、ここでは試せない。
+	if runtime.GOOS != "darwin" {
+		hub := defaultHubDir(runtime.GOOS, root, os.Getenv("ProgramFiles"))
+		check("9999.1.0f1", install(hub, "9999.1.0f1"))
+	}
+
+	// Hub で変更した場所。
+	custom := filepath.Join(root, "my editors")
+	want := install(custom, "9999.2.0f1")
+	config, err := os.UserConfigDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustMkdir(t, filepath.Join(config, "UnityHub"))
+	data, _ := json.Marshal(custom)
+	mustWrite(t, filepath.Join(config, "UnityHub", "secondaryInstallPath.json"), string(data))
+	check("9999.2.0f1", want)
+
+	// 変更していなければ空文字列が入っている。
+	mustWrite(t, filepath.Join(config, "UnityHub", "secondaryInstallPath.json"), `""`)
+	if got := unityHubDirs(); len(got) != 1 {
+		t.Errorf("既定の場所だけのはず: %v", got)
 	}
 }
 

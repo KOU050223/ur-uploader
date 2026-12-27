@@ -2,11 +2,15 @@ package engine
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 )
 
@@ -21,28 +25,73 @@ func (u *Unity) Detect(dir string) bool {
 		isDir(filepath.Join(dir, "ProjectSettings"))
 }
 
-// unityHubDir は Unity Hub がエディタを入れる既定の場所（macOS）。
-const unityHubDir = "/Applications/Unity/Hub/Editor"
-
 // resolveExec は dir のプロジェクトに使う Unity エディタの実行ファイルを解決する。
 func (u *Unity) resolveExec(explicit, dir string) (string, error) {
 	if explicit != "" {
 		return unityExecFrom(explicit)
 	}
-	return findUnityEditor(unityHubDir, projectUnityVersion(dir))
+	return findUnityEditor(unityHubDirs(), projectUnityVersion(dir))
+}
+
+// unityHubDirs は Unity Hub がエディタを入れる場所を返す。
+// 直下にバージョンごとのフォルダが並ぶ。
+func unityHubDirs() []string {
+	var dirs []string
+	home, _ := os.UserHomeDir()
+	if d := defaultHubDir(runtime.GOOS, home, os.Getenv("ProgramFiles")); d != "" {
+		dirs = append(dirs, d)
+	}
+	// Hub でインストール先を変えると、その場所が JSON の文字列として保存される。
+	// 変えていなければ空文字列になっている。
+	if config, err := os.UserConfigDir(); err == nil {
+		data, err := os.ReadFile(filepath.Join(config, "UnityHub", "secondaryInstallPath.json"))
+		var custom string
+		if err == nil && json.Unmarshal(data, &custom) == nil && custom != "" {
+			dirs = append(dirs, custom)
+		}
+	}
+	return dirs
+}
+
+// defaultHubDir は Unity Hub の既定のインストール先を返す。分からなければ空。
+func defaultHubDir(goos, home, programFiles string) string {
+	switch goos {
+	case "darwin":
+		return "/Applications/Unity/Hub/Editor"
+	case "windows":
+		if programFiles == "" {
+			programFiles = `C:\Program Files`
+		}
+		return filepath.Join(programFiles, "Unity", "Hub", "Editor")
+	}
+	if home == "" {
+		return ""
+	}
+	return filepath.Join(home, "Unity", "Hub", "Editor")
+}
+
+// hubEditorExec は、バージョンごとのフォルダから見たエディタの実行ファイルの場所を返す。
+func hubEditorExec(goos string) string {
+	switch goos {
+	case "darwin":
+		return filepath.Join("Unity.app", "Contents", "MacOS", "Unity")
+	case "windows":
+		return filepath.Join("Editor", "Unity.exe")
+	}
+	return filepath.Join("Editor", "Unity")
 }
 
 // findUnityEditor は Unity Hub の配置と PATH からエディタを探す。
 //
 // version（プロジェクトのバージョン）が分かる場合、Hub からは同じバージョンだけを使う。
 // 別のバージョンで開くと、プロジェクトが変換されてしまうことがあるため。
-func findUnityEditor(hub, version string) (string, error) {
-	hubExec := func(v string) string {
-		return filepath.Join(hub, v, "Unity.app", "Contents", "MacOS", "Unity")
-	}
+func findUnityEditor(hubs []string, version string) (string, error) {
+	rel := hubEditorExec(runtime.GOOS)
 	if version != "" {
-		if p := hubExec(version); exists(p) {
-			return p, nil
+		for _, hub := range hubs {
+			if p := filepath.Join(hub, version, rel); exists(p) {
+				return p, nil
+			}
 		}
 	}
 
@@ -50,25 +99,33 @@ func findUnityEditor(hub, version string) (string, error) {
 		return path, nil
 	}
 
-	var found []string
-	if entries, err := os.ReadDir(hub); err == nil {
+	found := map[string]string{} // バージョン → 実行ファイル
+	for _, hub := range hubs {
+		entries, err := os.ReadDir(hub)
+		if err != nil {
+			continue
+		}
 		for _, e := range entries {
-			if exists(hubExec(e.Name())) {
-				found = append(found, e.Name())
+			if p := filepath.Join(hub, e.Name(), rel); exists(p) {
+				found[e.Name()] = p
 			}
 		}
 	}
-	switch {
-	case len(found) == 0:
-		return "", fmt.Errorf(
-			"Unity が見つかりません。--unity-path で実行ファイルを指定してください")
-	case version != "":
+	if len(found) == 0 {
+		msg := "Unity が見つかりません。--unity-path で実行ファイルを指定してください"
+		if len(hubs) > 0 {
+			msg += "\n  探した場所: " + strings.Join(hubs, ", ")
+		}
+		return "", errors.New(msg)
+	}
+	versions := slices.Sorted(maps.Keys(found))
+	if version != "" {
 		return "", fmt.Errorf(
 			"プロジェクトと同じバージョンの Unity (%s) が見つかりません。インストール済み: %s\n"+
 				"  Unity Hub でインストールするか、--unity-path で使用する Unity を指定してください",
-			version, strings.Join(found, ", "))
+			version, strings.Join(versions, ", "))
 	}
-	return hubExec(found[len(found)-1]), nil
+	return found[versions[len(versions)-1]], nil
 }
 
 // isUnityEditor は PATH で見つかった unity がエディタ本体かを判定する。
