@@ -168,7 +168,7 @@ func (u *Unity) Build(ctx context.Context, dir string, opts BuildOptions) (*Arti
 			errors.Join(err, restore()), outDir)
 	}
 	discard()
-	return &Artifact{Files: files}, nil
+	return &Artifact{Files: files, StreamingAssets: UnityStreamingAssets(outDir)}, nil
 }
 
 // unityTargets は unityroom が Unity に要求するファイル（キーと拡張子）。
@@ -240,6 +240,22 @@ func CollectUnityBuild(dir string) (map[string]string, error) {
 	}
 	return nil, fmt.Errorf("Unity のビルド成果物が揃っていません (%s)。不足: %s",
 		buildDir, strings.Join(missing, ", "))
+}
+
+// UnityStreamingAssets はビルド出力に含まれる StreamingAssets フォルダを返す。無ければ空。
+// dir には CollectUnityBuild と同じものを指定する。
+func UnityStreamingAssets(dir string) string {
+	dir = filepath.Clean(dir)
+	if p := filepath.Join(dir, "StreamingAssets"); isDir(p) {
+		return p
+	}
+	// Build フォルダを直接指定された場合は、その隣にある。
+	if dir, err := filepath.Abs(dir); err == nil && filepath.Base(dir) == "Build" && !isDir(filepath.Join(dir, "Build")) {
+		if p := filepath.Join(filepath.Dir(dir), "StreamingAssets"); isDir(p) {
+			return p
+		}
+	}
+	return ""
 }
 
 const gzipHint = "  unityroom は Gzip 圧縮のみ対応しています。\n" +

@@ -470,6 +470,17 @@ Unity 6000.7.1f1 のプロジェクトで、ビルドからアップロード、
 - 画面に出るアイコンの URL は保存のたびに変わる（`icon_<日時>.png?h=<UNIX時刻>`）。
   未設定なら `/assets/no_image_square-*.jpg` になる。保存できたかの確認に使える
 
+### StreamingAssets
+
+`/games/<id>/settings/streaming_assets` の `#streaming-assets-uploader` は GDExtension と同じ部品で、
+通信の手順も同じ（`{base}` が `.../settings/streaming_assets` になる）。違いは次のとおり。
+
+- 制限値は 1ファイル 100MB・100件・パス 255文字（`max_path_length`）
+- `path` は `StreamingAssets/` より後ろの相対パスで、フォルダを含められる
+- `.` で始まるファイルとフォルダは Web UI では送られない
+- 空のファイルは `upload_url` が 400（`File size is required`）を返し、アップロードできない
+- キャッシュクリアの action は `/games/<id>/settings/streaming_assets/purge_cache`
+
 ### ゲームの新規登録
 
 `/games/new` のフォームを `POST /games` で送る。成功は 302。
@@ -483,3 +494,17 @@ Unity 6000.7.1f1 のプロジェクトで、ビルドからアップロード、
 
 - `game[publish_level]`: `non_published`（非公開）/ `semi_published`（限定公開）/ `published`（一般公開）
 - ビルド・アイコン・実況ポリシーのどれかが未設定の間は、一般公開のラジオボタンが `disabled` になり、必要な設定が `li` に並ぶ
+
+### 表示設定と実況ポリシー
+
+表示設定は、エンジンと同じ `/games/<id>/settings/webgl_info` のフォームにある。
+
+- `webgl_binary[width]` / `[height]`: 空欄は未設定
+- `webgl_binary[window_fit]`: `none`（固定サイズ）/ `contain`（縦横比を維持）/ `fill`（画面全体）
+- `webgl_binary[memory_size]`: バイト数。16MB〜8GB の2の累乗
+- `webgl_binary[render_pixelated]` / `[works_on_mobile]`: hidden の `0` に続けて `1` を送るとオンになる
+
+実況ポリシーは `/games/<id>/settings/gameplay`（`_method=patch`）にある。
+
+- `game[gameplay_policy]`: `ok` / `ng` / `custom`。未設定のときはどれも選ばれていない
+- `game[gameplay_policy_customtext]`: カスタムポリシーの内容

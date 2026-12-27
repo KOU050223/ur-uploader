@@ -25,6 +25,7 @@ https://unityroom.com/games/my-game
 - エンジンの自動判定と、**ビルド前の事前確認**（ログイン状態・unityroom 側のエンジン設定）
 - GDExtension（.so / .wasm）のアップロード
 - ゲームの新規登録と、公開設定の変更
+- 表示サイズ・操作方法・実況ポリシーなどの設定
 - unityroom 側のエンジン・バージョンの設定
 - ゲームのアイコンの設定（JPEG / GIF / PNG）
 - サーバーのキャッシュクリア
@@ -182,10 +183,13 @@ ur-uploader configure my-game
 | `icon <game-id> <画像>` | ゲームのアイコンを設定する |
 | `create <game-id>` | ゲームを新規登録する（公開はしない） |
 | `publish <game-id>` | 公開設定を表示・変更する |
+| `settings <game-id>` | 表示サイズ・操作方法・実況ポリシーなどを表示・変更する |
 | `build` | ビルドのみ |
 | `upload <game-id> <path>` | 既存の成果物をアップロード（Godot は pck、Unity は出力フォルダ） |
 | `gdextension upload <game-id> <file>...` | GDExtension の .so / .wasm をアップロード |
 | `gdextension list <game-id>` | アップロード済みの GDExtension を一覧 |
+| `streaming-assets upload <game-id> <path>` | Unity の StreamingAssets だけをアップロード |
+| `streaming-assets list <game-id>` | アップロード済みの StreamingAssets を一覧 |
 | `purge-cache <game-id>` | サーバーのキャッシュをクリア |
 | `games` | 自分が管理しているゲームの game-id を一覧 |
 | `doctor [game-id]` | ログイン状態・unityroom 側の設定・ビルド環境を確認 |
@@ -198,6 +202,7 @@ ur-uploader configure my-game
     --no-build            ビルドせず既存の成果物を使う
     --pck <file>          アップロードする pck を直接指定（Godot）
     --gdextension <file>  併せて GDExtension をアップロード（複数指定可）
+    --no-streaming-assets StreamingAssets をアップロードしない（Unity）
     --purge-cache         アップロード後にサーバーのキャッシュをクリア
 -o, --output <dir>        ビルド出力先（既定: Godot は export_presets.cfg、Unity は Build/WebGL）
     --preset <name>       Godot のエクスポートプリセット名（既定: Web 向けを自動選択）
@@ -218,6 +223,26 @@ ur-uploader icon my-game icon.gif
 - 画像は変換せず、そのまま送ります。
 - タイトルや紹介文など、ほかの設定は変更しません。
 
+### 表示サイズ・操作方法・実況ポリシーなど
+
+```bash
+ur-uploader settings my-game                              # 現在の設定を表示
+ur-uploader settings my-game --width 960 --height 540 --howto "矢印キーで移動"
+ur-uploader settings my-game --live-policy ok
+```
+
+| オプション | 設定 |
+|---|---|
+| `--width` / `--height` | 表示サイズ（`0` で未設定に戻す） |
+| `--fullscreen` | フルスクリーン表示の動作。`fixed`（固定サイズ）/ `fit`（縦横比を維持。推奨）/ `fill`（画面全体） |
+| `--howto` | 操作方法の説明 |
+| `--memory` | 割り当てメモリサイズ（例: `256`、`512MB`、`1GB`） |
+| `--pixelated` | ドット絵をはっきり表示する（解除は `--pixelated=false`） |
+| `--mobile` | モバイルブラウザで遊べる（解除は `--mobile=false`） |
+| `--live-policy` | 実況ポリシー。`ok` / `ng` / `custom`（内容は `--live-policy-text` で指定） |
+
+指定した項目だけを変更し、ほかの設定はそのまま残します。
+
 ### 公開設定
 
 ```bash
@@ -233,7 +258,7 @@ ur-uploader publish my-game --level limited   # 変更
 
 - `public` にするときは確認を求めます。CI などでは `--yes` で省略できます。
 - 一般公開するには、先にビルドのアップロード、アイコンの設定、実況ポリシーの設定が必要です。
-  実況ポリシーは unityroom の画面で設定してください。足りないものがあれば、理由を表示して止まります。
+  実況ポリシーは `settings --live-policy` で設定できます。足りないものがあれば、理由を表示して止まります。
 - `deploy` や `upload` が公開設定を変えることはありません。
 
 ## 事前準備
@@ -317,6 +342,16 @@ ur-uploader deploy my-game --build-method BuildScript.BuildWebGL
 # エディタでビルド済みなら
 ur-uploader upload my-game Build/WebGL
 ```
+
+#### StreamingAssets
+
+ビルド出力に `StreamingAssets` フォルダがあれば、`deploy` と `upload` が自動でアップロードします（キャッシュのクリアも行います）。
+
+- unityroom の制限は **1ファイル 100MB まで・100件まで**で、パスに使えるのは英数字と `( ) _ . / -` だけです。
+  満たさないファイルがあれば、何もアップロードせずに止まります。
+- 空（0 バイト）のファイルは unityroom が受け付けないため、名前を表示して除きます。
+- 送る必要がなければ `--no-streaming-assets` を付けてください。
+- 以前アップロードしたファイルは unityroom に残ります。残っている件数は表示しますが、削除は unityroom の画面から行ってください。
 
 ## 仕組み
 
