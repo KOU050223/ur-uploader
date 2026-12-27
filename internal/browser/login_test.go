@@ -39,6 +39,12 @@ func TestPick(t *testing.T) {
 		}
 	})
 
+	t.Run("user_idがそろうまで待つ", func(t *testing.T) {
+		if got := pick([]Cookie{{Name: "remember_token", Value: "tok", Domain: ".unityroom.com"}}); got != nil {
+			t.Errorf("remember_token だけで完了にした: %v", got)
+		}
+	})
+
 	t.Run("remember_tokenが無ければnil", func(t *testing.T) {
 		if got := pick([]Cookie{
 			{Name: "user_id", Value: "1", Domain: ".unityroom.com"},

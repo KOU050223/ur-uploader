@@ -3,19 +3,19 @@ package browser
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
+
+	"github.com/KOU050223/ur-uploader/internal/auth"
 )
 
 // LoginURL は unityroom のログイン画面。
 const LoginURL = "https://unityroom.com/login"
 
 // WantedCookies は保存する Cookie 名。
-// remember_token が認証の実体で、他は補助的に保持する。
+// auth.RequiredCookies が認証に必要なもので、is_member は補助的に保持する。
 var WantedCookies = []string{"remember_token", "user_id", "is_member"}
-
-// requiredCookie がそろえばログイン完了とみなす。
-const requiredCookie = "remember_token"
 
 // WaitForLogin はブラウザでのログイン完了を待ち、Cookie を返す。
 //
@@ -78,25 +78,20 @@ func isUnityroomDomain(domain string) bool {
 // pick は unityroom の必要な Cookie がそろっていれば返す。
 func pick(cookies []Cookie) []Cookie {
 	var out []Cookie
-	ok := false
+	found := map[string]bool{}
 
 	for _, c := range cookies {
-		if !isUnityroomDomain(c.Domain) {
+		if !isUnityroomDomain(c.Domain) || c.Value == "" || !slices.Contains(WantedCookies, c.Name) {
 			continue
 		}
-		for _, want := range WantedCookies {
-			if c.Name != want || c.Value == "" {
-				continue
-			}
-			out = append(out, c)
-			if c.Name == requiredCookie {
-				ok = true
-			}
-		}
+		out = append(out, c)
+		found[c.Name] = true
 	}
 
-	if !ok {
-		return nil
+	for _, name := range auth.RequiredCookies {
+		if !found[name] {
+			return nil
+		}
 	}
 	return out
 }
