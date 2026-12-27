@@ -460,3 +460,12 @@ Unity 6000.7.1f1 のプロジェクトで、ビルドからアップロード、
 - Unity CLI（`~/.unity/bin/unity`）はエディタと名前が似ているが、`-batchmode` を受け付けない
 - 差分ビルドでは変更のない成果物が書き直されず、更新時刻で今回の出力かを判定できない。
   成果物を退避しておくと、変更がなくても出力し直される
+
+### アイコンの設定
+
+`/games/<id>/settings/info` のフォーム（Rails、`_method=patch`、`multipart/form-data`、成功は 302）で設定できる。
+
+- 画像は `game[filename]`。形式は jpg / jpeg / gif / png、512KB 以下、推奨 512×512px
+- タイトル・紹介文・想定プレイ時間も同じフォームで保存されるため、現在の値を送り返す
+- 画面に出るアイコンの URL は保存のたびに変わる（`icon_<日時>.png?h=<UNIX時刻>`）。
+  未設定なら `/assets/no_image_square-*.jpg` になる。保存できたかの確認に使える

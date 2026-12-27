@@ -25,6 +25,7 @@ https://unityroom.com/games/my-game
 - エンジンの自動判定と、**ビルド前の事前確認**（ログイン状態・unityroom 側のエンジン設定）
 - GDExtension（.so / .wasm）のアップロード
 - unityroom 側のエンジン・バージョンの設定
+- ゲームのアイコンの設定（JPEG / GIF / PNG）
 - サーバーのキャッシュクリア
 - `doctor` による設定・環境の確認
 
@@ -168,6 +169,7 @@ ur-uploader configure my-game
 | `login` | 認証情報を保存する（初回のみ） |
 | `deploy <game-id>` | ビルドしてアップロード |
 | `configure <game-id>` | unityroom 側のエンジンとバージョンをプロジェクトに合わせる |
+| `icon <game-id> <画像>` | ゲームのアイコンを設定する |
 | `build` | ビルドのみ |
 | `upload <game-id> <path>` | 既存の成果物をアップロード（Godot は pck、Unity は出力フォルダ） |
 | `gdextension upload <game-id> <file>...` | GDExtension の .so / .wasm をアップロード |
@@ -192,6 +194,17 @@ ur-uploader configure my-game
 ```
 
 アップロードしたゲームが反映されない場合は `--purge-cache`（または `purge-cache`）を試してください。
+
+### アイコン
+
+```bash
+ur-uploader icon my-game icon.gif
+```
+
+- 使える形式は **JPEG (.jpg / .jpeg)・GIF・PNG** です。拡張子ではなく、ファイルの中身で判定します。
+- **512KB 以下**にしてください。推奨サイズは 512×512px です（超える場合は unityroom 側で縮小されます）。
+- 画像は変換せず、そのまま送ります。
+- タイトルや紹介文など、ほかの設定は変更しません。
 
 ## 事前準備
 

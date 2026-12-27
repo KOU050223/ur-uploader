@@ -114,29 +114,56 @@ func (c *Client) fetchSettings(ctx context.Context, permalink string) (*fetchedP
 }
 
 // parseSettingsForm は「Webビルド設定」フォームを読み取る。
-//
-// 送り漏らした項目は既定値に戻ってしまうおそれがあるため、項目を決め打ちせず、
-// ブラウザがフォームを送信するときと同じ規則ですべて集める。
 func parseSettingsForm(body []byte) (*settingsForm, error) {
+	node := findSettingsForm(body, "webgl_info")
+	if node == nil {
+		return nil, errSettingsChanged
+	}
+	form := &settingsForm{action: attr(node, "action"), versions: map[string][]string{}}
+	selected := map[string]string{}
+	form.values = formValues(node, func(sel *html.Node, name string) bool {
+		if name != fieldEngineVersion {
+			return false
+		}
+		// バージョンの選択欄はエンジンごとに同じ名前で並んでいる。
+		engine := engineOnly(sel)
+		form.versions[engine], selected[engine] = readSelect(sel)
+		return true
+	})
+
+	engine := form.values.Get(fieldEngine)
+	if form.values.Get("authenticity_token") == "" || engine == "" ||
+		len(form.versions[EngineUnity]) == 0 || len(form.versions[EngineGodot]) == 0 {
+		return nil, errSettingsChanged
+	}
+	form.current = EngineSetting{Engine: engine, Version: selected[engine]}
+	return form, nil
+}
+
+// findSettingsForm は設定画面 page のフォームを探す。無ければ nil。
+func findSettingsForm(body []byte, page string) *html.Node {
 	doc, err := html.Parse(bytes.NewReader(body))
 	if err != nil {
-		return nil, errSettingsChanged
+		return nil
 	}
-	var node *html.Node
 	for n := range doc.Descendants() {
-		if n.Type == html.ElementNode && n.Data == "form" && strings.HasSuffix(attr(n, "action"), "/settings/webgl_info") {
-			node = n
-			break
+		// 送信先はログイン情報を送る相手なので、unityroom 内のパスに限る。
+		if action := attr(n, "action"); n.Type == html.ElementNode && n.Data == "form" &&
+			strings.HasPrefix(action, "/games/") && strings.HasSuffix(action, "/settings/"+page) {
+			return n
 		}
 	}
-	// 送信先はログイン情報を送る相手なので、unityroom 内のパスに限る。
-	if node == nil || !strings.HasPrefix(attr(node, "action"), "/games/") {
-		return nil, errSettingsChanged
-	}
+	return nil
+}
 
-	form := &settingsForm{action: attr(node, "action"), values: neturl.Values{}, versions: map[string][]string{}}
-	selected := map[string]string{}
-	for n := range node.Descendants() {
+// formValues はフォームの現在の値を集める。
+//
+// 送り漏らした項目は既定値に戻ってしまうおそれがあるため、項目を決め打ちせず、
+// ブラウザがフォームを送信するときと同じ規則ですべて集める。ファイルは含まない。
+// skipSelect が真を返した選択欄は含めない（nil ならすべて含める）。
+func formValues(form *html.Node, skipSelect func(sel *html.Node, name string) bool) neturl.Values {
+	values := neturl.Values{}
+	for n := range form.Descendants() {
 		name := attr(n, "name")
 		if n.Type != html.ElementNode || name == "" || hasAttr(n, "disabled") {
 			continue
@@ -151,31 +178,20 @@ func parseSettingsForm(body []byte) (*settingsForm, error) {
 					continue
 				}
 			}
-			form.values.Add(name, attr(n, "value"))
+			values.Add(name, attr(n, "value"))
 		case "textarea":
 			// ブラウザは改行を CRLF にして送る。
 			text := strings.ReplaceAll(textOf(n), "\r\n", "\n")
-			form.values.Add(name, strings.ReplaceAll(text, "\n", "\r\n"))
+			values.Add(name, strings.ReplaceAll(text, "\n", "\r\n"))
 		case "select":
-			options, value := readSelect(n)
-			if name != fieldEngineVersion {
-				form.values.Add(name, value)
+			if skipSelect != nil && skipSelect(n, name) {
 				continue
 			}
-			// バージョンの選択欄はエンジンごとに同じ名前で並んでいる。
-			engine := engineOnly(n)
-			form.versions[engine] = options
-			selected[engine] = value
+			_, value := readSelect(n)
+			values.Add(name, value)
 		}
 	}
-
-	engine := form.values.Get(fieldEngine)
-	if form.values.Get("authenticity_token") == "" || engine == "" ||
-		len(form.versions[EngineUnity]) == 0 || len(form.versions[EngineGodot]) == 0 {
-		return nil, errSettingsChanged
-	}
-	form.current = EngineSetting{Engine: engine, Version: selected[engine]}
-	return form, nil
+	return values
 }
 
 // readSelect は選択肢（「未選択」を除く）と、選択中の値を返す。
