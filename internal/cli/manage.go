@@ -154,6 +154,10 @@ unityroom 側の仕様変更で動かなくなったときの切り分けにも�
 			// 1. 認証
 			var client *unityroom.Client
 			path, _ := auth.Path()
+			if auth.FromEnv() {
+				path = "環境変数 " + auth.EnvToken
+				fmt.Printf("  認証情報: %s を使います\n", path)
+			}
 			c, err := newClient()
 			switch {
 			case errors.Is(err, auth.ErrNotLoggedIn):

@@ -51,6 +51,36 @@ func newLoginCommand() *cobra.Command {
 	return cmd
 }
 
+func newTokenCommand() *cobra.Command {
+	return &cobra.Command{
+		Use:   "token",
+		Short: "CI 用に、保存済みの認証トークンを出力する",
+		Long: `保存済みの認証情報（Cookie）を、1行の文字列として標準出力に出します。
+
+CI では、この値を環境変数 ` + auth.EnvToken + ` に設定すると
+login なしで deploy などを実行できます。GitHub Actions なら次のように登録できます。
+
+  ur-uploader token | gh secret set ` + auth.EnvToken + `
+
+出力はログイン状態そのものです。他人に見せたり、リポジトリにコミットしたりしないでください。`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if auth.FromEnv() {
+				return fmt.Errorf("環境変数 %s が設定されています。保存済みのトークンを出すには、外してから実行してください", auth.EnvToken)
+			}
+			creds, err := auth.Load()
+			if err != nil {
+				return err
+			}
+			if isTTY {
+				fmt.Fprintln(os.Stderr, "注意: 以下はログイン状態そのものです。他人に見せないでください。")
+			}
+			fmt.Println(creds.Header())
+			return nil
+		},
+	}
+}
+
 // runBrowserLogin はブラウザを起動し、ログイン完了を検知して保存する。
 func runBrowserLogin(ctx context.Context, browserPath string, timeout time.Duration) error {
 	b, err := browser.Find(browserPath)
@@ -108,29 +138,31 @@ func runManualLogin() error {
 	}
 
 	fmt.Println()
-	fmt.Println("ログイン後、以下の手順で remember_token を取得してください:")
+	fmt.Println("ログイン後、以下の手順で Cookie の値を取得してください:")
 	fmt.Println()
 	fmt.Println("  1. F12 で開発者ツールを開く")
 	fmt.Println("  2. Application（アプリケーション）タブ → Cookies → https://unityroom.com")
-	fmt.Println("  3. remember_token の Value をコピー")
+	fmt.Println("  3. remember_token と user_id の Value をそれぞれコピー")
+	fmt.Println("     （両方そろわないとログイン状態になりません）")
 	fmt.Println()
-	fmt.Print("remember_token を貼り付けてください: ")
 
-	token, err := readLine()
-	if err != nil {
-		return err
-	}
-	token = strings.TrimSpace(token)
-	if token == "" {
-		return fmt.Errorf("入力が空です")
-	}
-	// 誤って "remember_token=xxx" の形で貼られることを想定して吸収する。
-	if _, v, ok := strings.Cut(token, "="); ok {
-		token = strings.TrimSpace(v)
-	}
-
-	creds := &auth.Credentials{
-		Cookies: []auth.Cookie{{Name: auth.RequiredCookie, Value: token}},
+	r := bufio.NewReader(os.Stdin)
+	creds := &auth.Credentials{}
+	for _, name := range []string{auth.RequiredCookie, auth.UserIDCookie} {
+		fmt.Printf("%s を貼り付けてください: ", name)
+		v, err := readLine(r)
+		if err != nil {
+			return err
+		}
+		v = strings.TrimSpace(v)
+		// 誤って "name=xxx" の形で貼られることを想定して吸収する。
+		if n, rest, ok := strings.Cut(v, "="); ok && strings.TrimSpace(n) == name {
+			v = strings.TrimSpace(rest)
+		}
+		if v == "" {
+			return fmt.Errorf("%s が空です", name)
+		}
+		creds.Cookies = append(creds.Cookies, auth.Cookie{Name: name, Value: v})
 	}
 	if err := auth.Save(creds); err != nil {
 		return err
@@ -142,8 +174,7 @@ func runManualLogin() error {
 	return nil
 }
 
-func readLine() (string, error) {
-	r := bufio.NewReader(os.Stdin)
+func readLine(r *bufio.Reader) (string, error) {
 	line, err := r.ReadString('\n')
 	if err != nil && line == "" {
 		return "", fmt.Errorf("入力を読み取れません: %w", err)

@@ -252,7 +252,8 @@ Playwright を使わず、**CDP でユーザーのブラウザを直接操作**�
 | Cookie | 性質 | 役割 |
 |---|---|---|
 | `remember_token` | 永続 | **これが認証の実体** |
-| `user_id` / `is_member` | 永続 | 併せて保持する |
+| `user_id` | 永続 | **必須**。`remember_token` だけではログイン状態にならない（2026-12-13 確認） |
+| `is_member` | 永続 | 併せて保持する（無くてもログインできる） |
 | `_unity-room_session` | `expires: -1` | アクセス時に発行される一時Cookie。**保存不要** |
 
 調査中、`_unity-room_session` だけを保存して復元に失敗し
