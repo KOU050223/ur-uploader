@@ -13,6 +13,8 @@ import (
 // 値はローカルのファイルパス。
 type Artifact struct {
 	Files map[string]string
+	// StreamingAssets は Unity の StreamingAssets フォルダ。無ければ空。
+	StreamingAssets string
 }
 
 // Engine はエンジンごとのビルド処理。

@@ -75,6 +75,7 @@ type uploadFlags struct {
 	pck          string
 	gdextensions []string
 	purgeCache   bool
+	noStreaming  bool
 }
 
 func (u *uploadFlags) register(cmd *cobra.Command) {
@@ -82,6 +83,7 @@ func (u *uploadFlags) register(cmd *cobra.Command) {
 	fl.StringVar(&u.pck, "pck", "", "アップロードする Godot の pck ファイルを直接指定する")
 	fl.StringArrayVar(&u.gdextensions, "gdextension", nil,
 		"併せてアップロードする GDExtension の .so / .wasm ファイル (複数指定可)")
+	fl.BoolVar(&u.noStreaming, "no-streaming-assets", false, "Unity の StreamingAssets をアップロードしない")
 	fl.BoolVar(&u.purgeCache, "purge-cache", false, "アップロード後にサーバーのキャッシュをクリアする")
 }
 
@@ -163,15 +165,27 @@ func runDeploy(ctx context.Context, permalink string, f *buildFlags, src source,
 		}
 	}
 
-	files, err := collectFiles(ctx, f, src, info, permalink)
+	artifact, err := collectFiles(ctx, f, src, info, permalink)
 	if err != nil {
 		return err
 	}
+	var streaming []unityroom.LocalFile
+	if artifact.StreamingAssets != "" && !u.noStreaming {
+		// GDExtension と同じく、Web ビルドだけが更新される事態を避けるため先に検証する。
+		if streaming, err = streamingAssets(ctx, client, permalink, artifact.StreamingAssets); err != nil {
+			return fmt.Errorf("%w\n  StreamingAssets を送らない場合は --no-streaming-assets を付けてください", err)
+		}
+	}
 
-	if err := uploadWithProgress(ctx, client, permalink, files); err != nil {
+	if err := uploadWithProgress(ctx, client, permalink, artifact.Files); err != nil {
 		return err
 	}
 
+	if len(streaming) > 0 {
+		if err := uploadStreamingAssets(ctx, client, permalink, streaming); err != nil {
+			return err
+		}
+	}
 	if len(u.gdextensions) > 0 {
 		if err := uploadGDExtensions(ctx, client, permalink, u.gdextensions, true); err != nil {
 			return err
@@ -191,7 +205,7 @@ func runDeploy(ctx context.Context, permalink string, f *buildFlags, src source,
 }
 
 // collectFiles はアップロードするファイルを確定する（必要ならビルドする）。
-func collectFiles(ctx context.Context, f *buildFlags, src source, info *unityroom.GameInfo, permalink string) (map[string]string, error) {
+func collectFiles(ctx context.Context, f *buildFlags, src source, info *unityroom.GameInfo, permalink string) (*engine.Artifact, error) {
 	switch {
 	case src.pck != "":
 		if err := requireFile(src.pck); err != nil {
@@ -201,18 +215,18 @@ func collectFiles(ctx context.Context, f *buildFlags, src source, info *unityroo
 			return nil, err
 		}
 		fmt.Printf("✓ アップロードするファイル: %s\n", src.pck)
-		return map[string]string{"pck": src.pck}, nil
+		return &engine.Artifact{Files: map[string]string{"pck": src.pck}}, nil
 
 	case src.buildDir != "":
 		if err := info.CheckEngine(unityroom.EngineUnity, permalink); err != nil {
 			return nil, err
 		}
-		files, err := engine.CollectUnityBuild(src.buildDir)
+		artifact, err := unityArtifact(src.buildDir)
 		if err != nil {
 			return nil, err
 		}
 		fmt.Printf("✓ アップロードするビルド: %s\n", src.buildDir)
-		return files, nil
+		return artifact, nil
 	}
 
 	eng, dir, opts, err := f.resolve()
@@ -224,12 +238,12 @@ func collectFiles(ctx context.Context, f *buildFlags, src source, info *unityroo
 	}
 
 	if src.noBuild {
-		files, err := existingArtifact(eng, dir, opts)
+		artifact, err := existingArtifact(eng, dir, opts)
 		if err != nil {
 			return nil, err
 		}
 		fmt.Printf("✓ %s プロジェクト（ビルドをスキップ）\n", eng.Name())
-		return files, nil
+		return artifact, nil
 	}
 
 	fmt.Printf("✓ %s プロジェクトを検出しました\n", eng.Name())
@@ -241,11 +255,11 @@ func collectFiles(ctx context.Context, f *buildFlags, src source, info *unityroo
 		return nil, err
 	}
 	donef("✓ ビルド完了 (%.1fs)\n", time.Since(start).Seconds())
-	return artifact.Files, nil
+	return artifact, nil
 }
 
 // existingArtifact はビルドせずに、ビルド時と同じ規則で成果物を探す。
-func existingArtifact(eng engine.Engine, dir string, opts engine.BuildOptions) (map[string]string, error) {
+func existingArtifact(eng engine.Engine, dir string, opts engine.BuildOptions) (*engine.Artifact, error) {
 	switch eng.Name() {
 	case "godot":
 		// export_presets.cfg 準拠で成果物を探す。
@@ -257,7 +271,7 @@ func existingArtifact(eng engine.Engine, dir string, opts engine.BuildOptions) (
 			return nil, fmt.Errorf(
 				"ビルド成果物が見つかりません: %s\n--no-build を外すか --pck で指定してください", pck)
 		}
-		return map[string]string{"pck": pck}, nil
+		return &engine.Artifact{Files: map[string]string{"pck": pck}}, nil
 	case "unity":
 		out := opts.OutputDir
 		if out == "" {
@@ -266,9 +280,17 @@ func existingArtifact(eng engine.Engine, dir string, opts engine.BuildOptions) (
 		if !filepath.IsAbs(out) {
 			out = filepath.Join(dir, out)
 		}
-		return engine.CollectUnityBuild(out)
+		return unityArtifact(out)
 	}
 	return nil, fmt.Errorf("未対応のエンジンです: %s", eng.Name())
+}
+
+func unityArtifact(dir string) (*engine.Artifact, error) {
+	files, err := engine.CollectUnityBuild(dir)
+	if err != nil {
+		return nil, err
+	}
+	return &engine.Artifact{Files: files, StreamingAssets: engine.UnityStreamingAssets(dir)}, nil
 }
 
 func requireFile(path string) error {

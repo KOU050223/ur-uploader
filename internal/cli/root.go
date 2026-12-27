@@ -65,6 +65,7 @@ Godot / Unity でビルドし、unityroom にアップロードするまでを1�
 		newPublishCommand(),
 		newBuildCommand(),
 		newGDExtensionCommand(),
+		newStreamingAssetsCommand(),
 		newPurgeCacheCommand(),
 		newGamesCommand(),
 		newDoctorCommand(),

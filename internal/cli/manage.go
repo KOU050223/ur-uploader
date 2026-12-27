@@ -97,13 +97,7 @@ unityroom 上のパスはファイル名になります（フォルダは作ら�
 			if err != nil {
 				return err
 			}
-			if len(files) == 0 {
-				fmt.Println("アップロード済みのファイルはありません")
-				return nil
-			}
-			for _, f := range files {
-				fmt.Printf("%-40s %10s  %s\n", f.Path, humanSize(f.Size), f.LastModified)
-			}
+			printStoredFiles(files)
 			return nil
 		},
 	}

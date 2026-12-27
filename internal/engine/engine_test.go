@@ -309,3 +309,31 @@ func TestParseGodotVersion(t *testing.T) {
 		t.Errorf("開発版を受理した: %q", got)
 	}
 }
+
+func TestUnityStreamingAssets(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "WebGL")
+	build, sa := filepath.Join(out, "Build"), filepath.Join(out, "StreamingAssets")
+	if err := os.MkdirAll(build, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := UnityStreamingAssets(out); got != "" {
+		t.Errorf("無いのに見つけた: %s", got)
+	}
+	if err := os.MkdirAll(sa, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// 出力先と、その中の Build のどちらを指定しても見つける。
+	for _, dir := range []string{out, build, build + "/"} {
+		if got := UnityStreamingAssets(dir); got != sa {
+			t.Errorf("%s: got %q", dir, got)
+		}
+	}
+	// 関係のない隣のフォルダは対象にしない。
+	other := filepath.Join(out, "Other")
+	if err := os.MkdirAll(other, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := UnityStreamingAssets(other); got != "" {
+		t.Errorf("無関係なフォルダを見つけた: %s", got)
+	}
+}

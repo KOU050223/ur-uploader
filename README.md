@@ -186,6 +186,8 @@ ur-uploader configure my-game
 | `upload <game-id> <path>` | 既存の成果物をアップロード（Godot は pck、Unity は出力フォルダ） |
 | `gdextension upload <game-id> <file>...` | GDExtension の .so / .wasm をアップロード |
 | `gdextension list <game-id>` | アップロード済みの GDExtension を一覧 |
+| `streaming-assets upload <game-id> <path>` | Unity の StreamingAssets だけをアップロード |
+| `streaming-assets list <game-id>` | アップロード済みの StreamingAssets を一覧 |
 | `purge-cache <game-id>` | サーバーのキャッシュをクリア |
 | `games` | 自分が管理しているゲームの game-id を一覧 |
 | `doctor [game-id]` | ログイン状態・unityroom 側の設定・ビルド環境を確認 |
@@ -198,6 +200,7 @@ ur-uploader configure my-game
     --no-build            ビルドせず既存の成果物を使う
     --pck <file>          アップロードする pck を直接指定（Godot）
     --gdextension <file>  併せて GDExtension をアップロード（複数指定可）
+    --no-streaming-assets StreamingAssets をアップロードしない（Unity）
     --purge-cache         アップロード後にサーバーのキャッシュをクリア
 -o, --output <dir>        ビルド出力先（既定: Godot は export_presets.cfg、Unity は Build/WebGL）
     --preset <name>       Godot のエクスポートプリセット名（既定: Web 向けを自動選択）
@@ -317,6 +320,15 @@ ur-uploader deploy my-game --build-method BuildScript.BuildWebGL
 # エディタでビルド済みなら
 ur-uploader upload my-game Build/WebGL
 ```
+
+#### StreamingAssets
+
+ビルド出力に `StreamingAssets` フォルダがあれば、`deploy` と `upload` が自動でアップロードします（キャッシュのクリアも行います）。
+
+- unityroom の制限は **1ファイル 100MB まで・100件まで**で、パスに使えるのは英数字と `( ) _ . / -` だけです。
+  満たさないファイルがあれば、何もアップロードせずに止まります。
+- 送る必要がなければ `--no-streaming-assets` を付けてください。
+- 以前アップロードしたファイルは unityroom に残ります。残っている件数は表示しますが、削除は unityroom の画面から行ってください。
 
 ## 仕組み
 

@@ -470,6 +470,16 @@ Unity 6000.7.1f1 のプロジェクトで、ビルドからアップロード、
 - 画面に出るアイコンの URL は保存のたびに変わる（`icon_<日時>.png?h=<UNIX時刻>`）。
   未設定なら `/assets/no_image_square-*.jpg` になる。保存できたかの確認に使える
 
+### StreamingAssets
+
+`/games/<id>/settings/streaming_assets` の `#streaming-assets-uploader` は GDExtension と同じ部品で、
+通信の手順も同じ（`{base}` が `.../settings/streaming_assets` になる）。違いは次のとおり。
+
+- 制限値は 1ファイル 100MB・100件・パス 255文字（`max_path_length`）
+- `path` は `StreamingAssets/` より後ろの相対パスで、フォルダを含められる
+- `.` で始まるファイルとフォルダは Web UI では送られない
+- キャッシュクリアの action は `/games/<id>/settings/streaming_assets/purge_cache`
+
 ### ゲームの新規登録
 
 `/games/new` のフォームを `POST /games` で送る。成功は 302。
