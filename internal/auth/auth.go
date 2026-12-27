@@ -27,6 +27,13 @@ type Credentials struct {
 // _unity-room_session はアクセスごとに再発行される一時的なものなので保存しない。
 const RequiredCookie = "remember_token"
 
+// UserIDCookie はログイン中のユーザーを示す署名付き Cookie。
+// remember_token だけを送ってもログイン状態にならず、これも必要になる。
+const UserIDCookie = "user_id"
+
+// RequiredCookies はログインに最低限必要な Cookie。
+var RequiredCookies = []string{RequiredCookie, UserIDCookie}
+
 // ErrNotLoggedIn は認証情報が無い、または不完全な場合に返る。
 var ErrNotLoggedIn = errors.New("ログインしていません。`ur-uploader login` を実行してください")
 
@@ -105,8 +112,10 @@ func Load() (*Credentials, error) {
 	if err := json.Unmarshal(data, &c); err != nil {
 		return nil, fmt.Errorf("認証情報が壊れています (%s): %w", path, err)
 	}
-	if !c.has(RequiredCookie) {
-		return nil, ErrNotLoggedIn
+	for _, name := range RequiredCookies {
+		if !c.has(name) {
+			return nil, ErrNotLoggedIn
+		}
 	}
 	return &c, nil
 }

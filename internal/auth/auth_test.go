@@ -123,4 +123,13 @@ func TestLoad_未ログインを検出する(t *testing.T) {
 			t.Errorf("ErrNotLoggedIn を期待したが: %v", err)
 		}
 	})
+	t.Run("user_idが無い", func(t *testing.T) {
+		setHome(t, t.TempDir())
+		if err := Save(&Credentials{Cookies: []Cookie{{Name: "remember_token", Value: "t"}}}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Load(); err != ErrNotLoggedIn {
+			t.Errorf("ErrNotLoggedIn を期待したが: %v", err)
+		}
+	})
 }

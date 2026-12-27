@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"runtime"
@@ -108,29 +109,17 @@ func runManualLogin() error {
 	}
 
 	fmt.Println()
-	fmt.Println("ログイン後、以下の手順で remember_token を取得してください:")
+	fmt.Println("ログイン後、以下の手順で Cookie の値を取得してください:")
 	fmt.Println()
 	fmt.Println("  1. F12 で開発者ツールを開く")
 	fmt.Println("  2. Application（アプリケーション）タブ → Cookies → https://unityroom.com")
-	fmt.Println("  3. remember_token の Value をコピー")
+	fmt.Println("  3. remember_token と user_id の Value をそれぞれコピー")
+	fmt.Println("     （両方そろわないとログイン状態になりません）")
 	fmt.Println()
-	fmt.Print("remember_token を貼り付けてください: ")
 
-	token, err := readLine()
+	creds, err := readCookies(os.Stdin)
 	if err != nil {
 		return err
-	}
-	token = strings.TrimSpace(token)
-	if token == "" {
-		return fmt.Errorf("入力が空です")
-	}
-	// 誤って "remember_token=xxx" の形で貼られることを想定して吸収する。
-	if _, v, ok := strings.Cut(token, "="); ok {
-		token = strings.TrimSpace(v)
-	}
-
-	creds := &auth.Credentials{
-		Cookies: []auth.Cookie{{Name: auth.RequiredCookie, Value: token}},
 	}
 	if err := auth.Save(creds); err != nil {
 		return err
@@ -142,13 +131,28 @@ func runManualLogin() error {
 	return nil
 }
 
-func readLine() (string, error) {
-	r := bufio.NewReader(os.Stdin)
-	line, err := r.ReadString('\n')
-	if err != nil && line == "" {
-		return "", fmt.Errorf("入力を読み取れません: %w", err)
+// readCookies はログインに必要な Cookie の値を1つずつ入力してもらう。
+func readCookies(in io.Reader) (*auth.Credentials, error) {
+	r := bufio.NewReader(in)
+	creds := &auth.Credentials{}
+	for _, name := range auth.RequiredCookies {
+		fmt.Printf("%s を貼り付けてください: ", name)
+		line, err := r.ReadString('\n')
+		if err != nil && line == "" {
+			return nil, fmt.Errorf("入力を読み取れません: %w", err)
+		}
+		// 誤って "remember_token=xxx" の形で貼られることを想定して吸収する。
+		// 値そのものにも = が含まれることがあるため、名前が一致するときだけ取り除く。
+		value := strings.TrimSpace(line)
+		if n, v, ok := strings.Cut(value, "="); ok && strings.TrimSpace(n) == name {
+			value = strings.TrimSpace(v)
+		}
+		if value == "" {
+			return nil, fmt.Errorf("%s が空です", name)
+		}
+		creds.Cookies = append(creds.Cookies, auth.Cookie{Name: name, Value: value})
 	}
-	return line, nil
+	return creds, nil
 }
 
 // openBrowser は既定のブラウザで URL を開く。
