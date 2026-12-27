@@ -338,10 +338,6 @@ func (c *Client) putFile(ctx context.Context, t Target, path string, progress fu
 		return 0, err
 	}
 	req.ContentLength = st.Size()
-	if st.Size() == 0 {
-		// 本文があって ContentLength が 0 だと「長さ不明」とみなされ、分割送信になってしまう。
-		req.Body = http.NoBody
-	}
 	// 署名には Content-Type（と Content-Encoding）が含まれているため、
 	// data-props で指定された値をそのまま送る必要がある。
 	if t.ContentType != "" {

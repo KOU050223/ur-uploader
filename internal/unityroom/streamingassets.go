@@ -14,9 +14,9 @@ var streamingAssetsStore = newFileStore("streaming_assets", "streaming-assets-up
 
 // StreamingAssetsFiles は StreamingAssets フォルダの中でアップロードの対象になるファイルを集める。
 // 名前が . で始まるファイルとフォルダは、Web UI と同じく対象にしない。
-func StreamingAssetsFiles(dir string) ([]LocalFile, error) {
-	var files []LocalFile
-	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+// 空のファイルは unityroom が受け付けないため、empty に分けて返す。
+func StreamingAssetsFiles(dir string) (files, empty []LocalFile, err error) {
+	err = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -33,13 +33,20 @@ func StreamingAssetsFiles(dir string) ([]LocalFile, error) {
 		if err != nil {
 			return err
 		}
-		files = append(files, LocalFile{Path: filepath.ToSlash(rel), Local: p})
+		f := LocalFile{Path: filepath.ToSlash(rel), Local: p}
+		if info, err := d.Info(); err != nil {
+			return err
+		} else if info.Mode().IsRegular() && info.Size() == 0 {
+			empty = append(empty, f)
+			return nil
+		}
+		files = append(files, f)
 		return nil
 	})
 	if err != nil {
-		return nil, fmt.Errorf("StreamingAssets を読み取れません: %w", err)
+		return nil, nil, fmt.Errorf("StreamingAssets を読み取れません: %w", err)
 	}
-	return files, nil
+	return files, empty, nil
 }
 
 // CheckStreamingAssets はアップロードせずに、ファイルが unityroom の制約を満たすかを確かめる。

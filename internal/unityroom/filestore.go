@@ -128,6 +128,9 @@ func (l storeLimits) validate(files []LocalFile) (total int64, err error) {
 		if !st.Mode().IsRegular() {
 			return 0, fmt.Errorf("ファイルではありません: %s", f.Local)
 		}
+		if st.Size() == 0 {
+			return 0, fmt.Errorf("空のファイルは unityroom にアップロードできません: %s", f.Local)
+		}
 		if l.MaxFileSize > 0 && st.Size() > l.MaxFileSize {
 			return 0, fmt.Errorf("ファイルサイズが上限（%dMB）を超えています: %s",
 				l.MaxFileSize/1024/1024, f.Local)

@@ -478,6 +478,7 @@ Unity 6000.7.1f1 のプロジェクトで、ビルドからアップロード、
 - 制限値は 1ファイル 100MB・100件・パス 255文字（`max_path_length`）
 - `path` は `StreamingAssets/` より後ろの相対パスで、フォルダを含められる
 - `.` で始まるファイルとフォルダは Web UI では送られない
+- 空のファイルは `upload_url` が 400（`File size is required`）を返し、アップロードできない
 - キャッシュクリアの action は `/games/<id>/settings/streaming_assets/purge_cache`
 
 ### ゲームの新規登録

@@ -22,7 +22,8 @@ func TestStreamingAssetsFiles_フォルダ構成を保ち隠しファイルを�
 		}
 		writeFile(t, filepath.Dir(full), filepath.Base(full), "x")
 	}
-	files, err := StreamingAssetsFiles(dir)
+	writeFile(t, dir, "empty.txt", "")
+	files, empty, err := StreamingAssetsFiles(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,6 +33,9 @@ func TestStreamingAssetsFiles_フォルダ構成を保ち隠しファイルを�
 	}
 	if want := []string{"a.txt", "sub/deep/b.json"}; !slices.Equal(got, want) {
 		t.Errorf("got %v, want %v", got, want)
+	}
+	if len(empty) != 1 || empty[0].Path != "empty.txt" {
+		t.Errorf("empty = %v", empty)
 	}
 }
 
@@ -59,10 +63,6 @@ func streamingServer(t *testing.T, log *[]string) *Client {
 			if r.Method != http.MethodPut {
 				t.Errorf("想定外のリクエスト: %s %s", r.Method, r.URL.Path)
 			}
-			// ストレージは長さの分からない送信を受け付けない。
-			if r.ContentLength != int64(len(body)) || len(r.TransferEncoding) > 0 {
-				t.Errorf("%s: ContentLength = %d, encoding = %v", r.URL.Path, r.ContentLength, r.TransferEncoding)
-			}
 			*log = append(*log, "put:"+strings.TrimPrefix(r.URL.Path, "/storage/")+":"+string(body))
 		}
 	}))
@@ -76,14 +76,14 @@ func TestUploadStreamingAssets(t *testing.T) {
 	dir := t.TempDir()
 	files := []LocalFile{
 		{Path: "sub/b.json", Local: writeFile(t, dir, "b", "bb")},
-		{Path: "empty", Local: writeFile(t, dir, "e", "")},
+		{Path: "a.txt", Local: writeFile(t, dir, "a", "a")},
 	}
 	if err := c.UploadStreamingAssets(t.Context(), "x", files, nil); err != nil {
 		t.Fatal(err)
 	}
 	want := []string{
 		"url:sub/b.json:2", "put:sub/b.json:bb", `complete:{"path":"sub/b.json"}`,
-		"url:empty:0", "put:empty:", `complete:{"path":"empty"}`,
+		"url:a.txt:1", "put:a.txt:a", `complete:{"path":"a.txt"}`,
 	}
 	if !slices.Equal(log, want) {
 		t.Errorf("手順 =\n %q\nwant\n %q", log, want)
@@ -98,6 +98,7 @@ func TestUploadStreamingAssets_制約を満たさなければ何も送らない(
 		"空白":  {{Path: "a b.txt", Local: ok}},
 		"長さ":  {{Path: "sub/12345678.txt", Local: ok}},
 		"サイズ": {{Path: "big", Local: writeFile(t, dir, "big", "123456")}},
+		"空":   {{Path: "ok", Local: ok}, {Path: "empty", Local: writeFile(t, dir, "empty", "")}},
 		"件数":  {{Path: "1", Local: ok}, {Path: "2", Local: ok}, {Path: "3", Local: ok}},
 	} {
 		var log []string

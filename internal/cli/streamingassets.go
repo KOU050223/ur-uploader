@@ -71,7 +71,10 @@ unityroom にあるファイルは、同じパスのものだけが上書きさ�
 
 // streamingAssets は dir のファイルを集め、unityroom の制約を満たすかを確かめる。
 func streamingAssets(ctx context.Context, c *unityroom.Client, permalink, dir string) ([]unityroom.LocalFile, error) {
-	files, err := unityroom.StreamingAssetsFiles(dir)
+	files, empty, err := unityroom.StreamingAssetsFiles(dir)
+	for _, f := range empty {
+		fmt.Printf("  空のファイルは unityroom が受け付けないため送りません: StreamingAssets/%s\n", f.Path)
+	}
 	if err != nil || len(files) == 0 {
 		return nil, err
 	}
