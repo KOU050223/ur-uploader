@@ -2,12 +2,12 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"time"
 )
 
 // Unity は Unity のビルドを扱う。
@@ -21,42 +21,86 @@ func (u *Unity) Detect(dir string) bool {
 		isDir(filepath.Join(dir, "ProjectSettings"))
 }
 
-// resolveExec は Unity の実行ファイルを解決する。
-//
-// Unity はバージョンごとに別パスへ入るため、自動検出は Unity Hub の
-// 既定の配置のみを見る。確実なのは --unity-path での明示指定。
-func (u *Unity) resolveExec(explicit string) (string, error) {
+// unityHubDir は Unity Hub がエディタを入れる既定の場所（macOS）。
+const unityHubDir = "/Applications/Unity/Hub/Editor"
+
+// resolveExec は dir のプロジェクトに使う Unity エディタの実行ファイルを解決する。
+func (u *Unity) resolveExec(explicit, dir string) (string, error) {
 	if explicit != "" {
 		return unityExecFrom(explicit)
 	}
+	return findUnityEditor(unityHubDir, projectUnityVersion(dir))
+}
 
-	if path, err := exec.LookPath("unity"); err == nil {
+// findUnityEditor は Unity Hub の配置と PATH からエディタを探す。
+//
+// version（プロジェクトのバージョン）が分かる場合、Hub からは同じバージョンだけを使う。
+// 別のバージョンで開くと、プロジェクトが変換されてしまうことがあるため。
+func findUnityEditor(hub, version string) (string, error) {
+	hubExec := func(v string) string {
+		return filepath.Join(hub, v, "Unity.app", "Contents", "MacOS", "Unity")
+	}
+	if version != "" {
+		if p := hubExec(version); exists(p) {
+			return p, nil
+		}
+	}
+
+	if path, err := exec.LookPath("unity"); err == nil && isUnityEditor(path) {
 		return path, nil
 	}
 
-	// Unity Hub の既定の配置から探す（新しいバージョンを優先）。
-	hub := "/Applications/Unity/Hub/Editor"
-	entries, err := os.ReadDir(hub)
-	if err == nil {
-		var found []string
+	var found []string
+	if entries, err := os.ReadDir(hub); err == nil {
 		for _, e := range entries {
-			p := filepath.Join(hub, e.Name(), "Unity.app/Contents/MacOS/Unity")
-			if exists(p) {
-				found = append(found, p)
+			if exists(hubExec(e.Name())) {
+				found = append(found, e.Name())
 			}
 		}
-		if len(found) > 0 {
-			return found[len(found)-1], nil
+	}
+	switch {
+	case len(found) == 0:
+		return "", fmt.Errorf(
+			"Unity が見つかりません。--unity-path で実行ファイルを指定してください")
+	case version != "":
+		return "", fmt.Errorf(
+			"プロジェクトと同じバージョンの Unity (%s) が見つかりません。インストール済み: %s\n"+
+				"  Unity Hub でインストールするか、--unity-path で使用する Unity を指定してください",
+			version, strings.Join(found, ", "))
+	}
+	return hubExec(found[len(found)-1]), nil
+}
+
+// isUnityEditor は PATH で見つかった unity がエディタ本体かを判定する。
+//
+// Unity CLI も unity という名前だが、-batchmode などエディタの引数を受け付けない。
+// エディタの実行ファイル名は大文字始まりの Unity なので、リンクを辿った先の名前で見分ける。
+func isUnityEditor(path string) bool {
+	real, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return false
+	}
+	name := filepath.Base(real)
+	return name == "Unity" || name == "Unity.exe"
+}
+
+// projectUnityVersion はプロジェクトの Unity バージョンを返す。読み取れなければ空。
+func projectUnityVersion(dir string) string {
+	data, err := os.ReadFile(filepath.Join(dir, "ProjectSettings", "ProjectVersion.txt"))
+	if err != nil {
+		return ""
+	}
+	for line := range strings.Lines(string(data)) {
+		if v, ok := strings.CutPrefix(line, "m_EditorVersion:"); ok {
+			return strings.TrimSpace(v)
 		}
 	}
-
-	return "", fmt.Errorf(
-		"Unity が見つかりません。--unity-path で実行ファイルを指定してください")
+	return ""
 }
 
 // Build は batchmode で WebGL ビルドを行う。
 func (u *Unity) Build(ctx context.Context, dir string, opts BuildOptions) (*Artifact, error) {
-	bin, err := u.resolveExec(opts.ExecPath)
+	bin, err := u.resolveExec(opts.ExecPath, dir)
 	if err != nil {
 		return nil, err
 	}
@@ -100,12 +144,16 @@ func (u *Unity) Build(ctx context.Context, dir string, opts BuildOptions) (*Arti
 		cmd.Stderr = os.Stderr
 	}
 
-	// 前回の成果物は消さずに残し、ビルド後に更新時刻で今回の出力かを確かめる。
-	// 消してしまうと、ビルドが失敗したときに前回の成果物まで失われるため。
-	// ファイルシステムの時刻精度を考慮して少しだけ遡った時刻を基準にする。
-	started := time.Now().Add(-2 * time.Second)
+	// 前回の成果物を退避しておき、ビルド後にある成果物が今回の出力だと分かるようにする。
+	// 差分ビルドでは変更のないファイルが書き直されず、更新時刻では判定できないため。
+	// 退避したファイルが無くなっていれば、Unity は変更がなくても出力し直す。
+	restore, discard, err := stashUnityBuild(outDir)
+	if err != nil {
+		return nil, err
+	}
 
 	if err := cmd.Run(); err != nil {
+		err = errors.Join(err, restore())
 		hint := ""
 		if data, rerr := os.ReadFile(logFile); rerr == nil {
 			hint = "\n" + tail(string(data), 20)
@@ -116,12 +164,10 @@ func (u *Unity) Build(ctx context.Context, dir string, opts BuildOptions) (*Arti
 	files, err := CollectUnityBuild(outDir)
 	if err != nil {
 		return nil, fmt.Errorf("ビルドは成功しましたが、成果物を確認できません: %w\n"+
-			"  ビルドメソッドが -urOutputPath（%s）に出力しているか確認してください", err, outDir)
+			"  ビルドメソッドが -urOutputPath（%s）に出力しているか確認してください",
+			errors.Join(err, restore()), outDir)
 	}
-	if err := checkFresh(files, started); err != nil {
-		return nil, fmt.Errorf("%w\n"+
-			"  ビルドメソッドが -urOutputPath（%s）に出力しているか確認してください", err, outDir)
-	}
+	discard()
 	return &Artifact{Files: files}, nil
 }
 
@@ -226,21 +272,39 @@ func unityExecFrom(path string) (string, error) {
 		"  Unity の実行ファイル（macOS では Unity.app でも可）を指定してください", path)
 }
 
-// checkFresh は成果物が since 以降に更新されたことを確かめる。
-// ビルドメソッドが別の場所に出力した場合に、前回の成果物を誤って送らないため。
-func checkFresh(files map[string]string, since time.Time) error {
-	var stale []string
-	for _, t := range unityTargets {
-		st, err := os.Stat(files[t.key])
-		if err != nil {
-			return err
+// stashUnityBuild は outDir にある前回の成果物を、同じ場所の一時フォルダへ退避する。
+//
+// restore は成果物を元に戻す（今回の出力が既にあるファイルは、そちらを残す）。
+// discard は退避した成果物を捨てる。前回の成果物が揃っていなければ何もしない。
+func stashUnityBuild(outDir string) (restore func() error, discard func(), err error) {
+	files, err := CollectUnityBuild(outDir)
+	if err != nil {
+		return func() error { return nil }, func() {}, nil
+	}
+	stash, err := os.MkdirTemp(outDir, ".ur-previous-")
+	if err != nil {
+		return nil, nil, fmt.Errorf("前回の成果物を退避できません: %w", err)
+	}
+
+	restore = func() error {
+		for _, path := range files {
+			saved := filepath.Join(stash, filepath.Base(path))
+			if !exists(saved) || exists(path) {
+				continue
+			}
+			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+				return fmt.Errorf("前回の成果物を戻せません（%s に残っています）: %w", stash, err)
+			}
+			if err := os.Rename(saved, path); err != nil {
+				return fmt.Errorf("前回の成果物を戻せません（%s に残っています）: %w", stash, err)
+			}
 		}
-		if st.ModTime().Before(since) {
-			stale = append(stale, filepath.Base(files[t.key]))
+		return os.RemoveAll(stash)
+	}
+	for _, path := range files {
+		if err := os.Rename(path, filepath.Join(stash, filepath.Base(path))); err != nil {
+			return nil, nil, errors.Join(fmt.Errorf("前回の成果物を退避できません: %w", err), restore())
 		}
 	}
-	if len(stale) > 0 {
-		return fmt.Errorf("今回のビルドで更新されていない成果物があります: %s", strings.Join(stale, ", "))
-	}
-	return nil
+	return restore, func() { os.RemoveAll(stash) }, nil
 }

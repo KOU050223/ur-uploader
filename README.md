@@ -24,16 +24,17 @@ https://unityroom.com/games/my-game
 - 単一バイナリで動作（ランタイム不要）
 - エンジンの自動判定と、**ビルド前の事前確認**（ログイン状態・unityroom 側のエンジン設定）
 - GDExtension（.so / .wasm）のアップロード
+- unityroom 側のエンジン・バージョンの設定
 - サーバーのキャッシュクリア
 - `doctor` による設定・環境の確認
 
-現在の対応状況（2026-12-12 時点の unityroom で確認）:
+現在の対応状況（2026-12-28 時点の unityroom で確認）:
 
 | | 状況 |
 |---|---|
 | Godot の Web ビルド | ✅ 対応（実アップロードで確認済み） |
 | GDExtension | ✅ 対応（実アップロードで確認済み） |
-| Unity の WebGL ビルド | ✅ 対応（Gzip 圧縮のみ。実アップロードは未確認） |
+| Unity の WebGL ビルド | ✅ 対応（Gzip 圧縮のみ。実アップロードで確認済み） |
 
 ## インストール
 
@@ -153,12 +154,20 @@ https://unityroom.com/games/my-game
 ビルドの前に unityroom 側の設定を確認するため、
 エンジン設定の食い違いやログイン切れでビルド時間を無駄にすることはありません。
 
+作成直後でエンジンのバージョンが未選択のゲームは、`deploy` がプロジェクトに合わせて自動で設定します。
+設定済みのゲームは変更しません。エンジンのバージョンを上げたときは `configure` を実行してください。
+
+```bash
+ur-uploader configure my-game
+```
+
 ## コマンド
 
 | コマンド | 説明 |
 |---|---|
 | `login` | 認証情報を保存する（初回のみ） |
 | `deploy <game-id>` | ビルドしてアップロード |
+| `configure <game-id>` | unityroom 側のエンジンとバージョンをプロジェクトに合わせる |
 | `build` | ビルドのみ |
 | `upload <game-id> <path>` | 既存の成果物をアップロード（Godot は pck、Unity は出力フォルダ） |
 | `gdextension upload <game-id> <file>...` | GDExtension の .so / .wasm をアップロード |
@@ -256,6 +265,9 @@ public static class BuildScript
 ```
 
 </details>
+
+ビルドには、Unity Hub でインストールした、プロジェクトと同じバージョンの Unity を使います（macOS）。
+見つからない場合や別の Unity を使う場合は、`--unity-path` で指定してください。
 
 ```bash
 ur-uploader deploy my-game --build-method BuildScript.BuildWebGL

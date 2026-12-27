@@ -100,13 +100,13 @@ func abs(dir, path string) string {
 	return filepath.Join(dir, path)
 }
 
-// FindExecutable はエンジンの実行ファイルを解決する（ビルドはしない）。
-func FindExecutable(e Engine, explicit string) (string, error) {
+// FindExecutable は dir のビルドに使うエンジンの実行ファイルを解決する（ビルドはしない）。
+func FindExecutable(e Engine, dir, explicit string) (string, error) {
 	switch v := e.(type) {
 	case *Godot:
 		return v.resolveExec(explicit)
 	case *Unity:
-		return v.resolveExec(explicit)
+		return v.resolveExec(explicit, dir)
 	}
 	return "", fmt.Errorf("未対応のエンジンです: %s", e.Name())
 }

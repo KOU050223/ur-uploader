@@ -52,7 +52,7 @@ func parseUploadProps(body []byte) (*uploadProps, error) {
 		// アップロード画面自体は正しく返っているのに data-props が無い場合、
 		// エンジン未選択でアップローダが描画されていない状態が最も多い。
 		if strings.Contains(string(body), uploadPageMarker) {
-			return nil, errEngineNotSelected
+			return nil, ErrEngineNotSelected
 		}
 		return nil, errSpecChanged
 	}
