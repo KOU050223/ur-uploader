@@ -62,6 +62,7 @@ Godot / Unity でビルドし、unityroom にアップロードするまでを1�
 		newUploadCommand(),
 		newConfigureCommand(),
 		newIconCommand(),
+		newSettingsCommand(),
 		newPublishCommand(),
 		newBuildCommand(),
 		newGDExtensionCommand(),

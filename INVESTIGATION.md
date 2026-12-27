@@ -493,3 +493,17 @@ Unity 6000.7.1f1 のプロジェクトで、ビルドからアップロード、
 
 - `game[publish_level]`: `non_published`（非公開）/ `semi_published`（限定公開）/ `published`（一般公開）
 - ビルド・アイコン・実況ポリシーのどれかが未設定の間は、一般公開のラジオボタンが `disabled` になり、必要な設定が `li` に並ぶ
+
+### 表示設定と実況ポリシー
+
+表示設定は、エンジンと同じ `/games/<id>/settings/webgl_info` のフォームにある。
+
+- `webgl_binary[width]` / `[height]`: 空欄は未設定
+- `webgl_binary[window_fit]`: `none`（固定サイズ）/ `contain`（縦横比を維持）/ `fill`（画面全体）
+- `webgl_binary[memory_size]`: バイト数。16MB〜8GB の2の累乗
+- `webgl_binary[render_pixelated]` / `[works_on_mobile]`: hidden の `0` に続けて `1` を送るとオンになる
+
+実況ポリシーは `/games/<id>/settings/gameplay`（`_method=patch`）にある。
+
+- `game[gameplay_policy]`: `ok` / `ng` / `custom`。未設定のときはどれも選ばれていない
+- `game[gameplay_policy_customtext]`: カスタムポリシーの内容

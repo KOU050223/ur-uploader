@@ -25,6 +25,7 @@ https://unityroom.com/games/my-game
 - エンジンの自動判定と、**ビルド前の事前確認**（ログイン状態・unityroom 側のエンジン設定）
 - GDExtension（.so / .wasm）のアップロード
 - ゲームの新規登録と、公開設定の変更
+- 表示サイズ・操作方法・実況ポリシーなどの設定
 - unityroom 側のエンジン・バージョンの設定
 - ゲームのアイコンの設定（JPEG / GIF / PNG）
 - サーバーのキャッシュクリア
@@ -182,6 +183,7 @@ ur-uploader configure my-game
 | `icon <game-id> <画像>` | ゲームのアイコンを設定する |
 | `create <game-id>` | ゲームを新規登録する（公開はしない） |
 | `publish <game-id>` | 公開設定を表示・変更する |
+| `settings <game-id>` | 表示サイズ・操作方法・実況ポリシーなどを表示・変更する |
 | `build` | ビルドのみ |
 | `upload <game-id> <path>` | 既存の成果物をアップロード（Godot は pck、Unity は出力フォルダ） |
 | `gdextension upload <game-id> <file>...` | GDExtension の .so / .wasm をアップロード |
@@ -221,6 +223,26 @@ ur-uploader icon my-game icon.gif
 - 画像は変換せず、そのまま送ります。
 - タイトルや紹介文など、ほかの設定は変更しません。
 
+### 表示サイズ・操作方法・実況ポリシーなど
+
+```bash
+ur-uploader settings my-game                              # 現在の設定を表示
+ur-uploader settings my-game --width 960 --height 540 --howto "矢印キーで移動"
+ur-uploader settings my-game --live-policy ok
+```
+
+| オプション | 設定 |
+|---|---|
+| `--width` / `--height` | 表示サイズ（`0` で未設定に戻す） |
+| `--fullscreen` | フルスクリーン表示の動作。`fixed`（固定サイズ）/ `fit`（縦横比を維持。推奨）/ `fill`（画面全体） |
+| `--howto` | 操作方法の説明 |
+| `--memory` | 割り当てメモリサイズ（例: `256`、`512MB`、`1GB`） |
+| `--pixelated` | ドット絵をはっきり表示する（解除は `--pixelated=false`） |
+| `--mobile` | モバイルブラウザで遊べる（解除は `--mobile=false`） |
+| `--live-policy` | 実況ポリシー。`ok` / `ng` / `custom`（内容は `--live-policy-text` で指定） |
+
+指定した項目だけを変更し、ほかの設定はそのまま残します。
+
 ### 公開設定
 
 ```bash
@@ -236,7 +258,7 @@ ur-uploader publish my-game --level limited   # 変更
 
 - `public` にするときは確認を求めます。CI などでは `--yes` で省略できます。
 - 一般公開するには、先にビルドのアップロード、アイコンの設定、実況ポリシーの設定が必要です。
-  実況ポリシーは unityroom の画面で設定してください。足りないものがあれば、理由を表示して止まります。
+  実況ポリシーは `settings --live-policy` で設定できます。足りないものがあれば、理由を表示して止まります。
 - `deploy` や `upload` が公開設定を変えることはありません。
 
 ## 事前準備
