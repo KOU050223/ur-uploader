@@ -60,6 +60,7 @@ Godot / Unity でビルドし、unityroom にアップロードするまでを1�
 		newDeployCommand(),
 		newUploadCommand(),
 		newConfigureCommand(),
+		newIconCommand(),
 		newBuildCommand(),
 		newGDExtensionCommand(),
 		newPurgeCacheCommand(),
