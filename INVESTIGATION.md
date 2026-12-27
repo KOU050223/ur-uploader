@@ -469,3 +469,17 @@ Unity 6000.7.1f1 のプロジェクトで、ビルドからアップロード、
 - タイトル・紹介文・想定プレイ時間も同じフォームで保存されるため、現在の値を送り返す
 - 画面に出るアイコンの URL は保存のたびに変わる（`icon_<日時>.png?h=<UNIX時刻>`）。
   未設定なら `/assets/no_image_square-*.jpg` になる。保存できたかの確認に使える
+
+### ゲームの新規登録
+
+`/games/new` のフォームを `POST /games` で送る。成功は 302。
+
+- `game[title]` と `game[permalink]` が必須。`game[introduction]`、`game[estimated_playtime]`（3 / 10 / 30 / 60 / 120）は任意
+- 入力エラーは **200** で登録画面が返り、理由が `.invalid-feedback > div` に入る（重複は「すでに存在します」）
+
+### 公開設定
+
+`/games/<id>/settings/publish` のフォーム（`_method=patch`）で変更する。
+
+- `game[publish_level]`: `non_published`（非公開）/ `semi_published`（限定公開）/ `published`（一般公開）
+- ビルド・アイコン・実況ポリシーのどれかが未設定の間は、一般公開のラジオボタンが `disabled` になり、必要な設定が `li` に並ぶ

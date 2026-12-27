@@ -57,10 +57,12 @@ Godot / Unity でビルドし、unityroom にアップロードするまでを1�
 
 	root.AddCommand(
 		newLoginCommand(),
+		newCreateCommand(),
 		newDeployCommand(),
 		newUploadCommand(),
 		newConfigureCommand(),
 		newIconCommand(),
+		newPublishCommand(),
 		newBuildCommand(),
 		newGDExtensionCommand(),
 		newPurgeCacheCommand(),
