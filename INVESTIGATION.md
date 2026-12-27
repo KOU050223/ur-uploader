@@ -193,7 +193,7 @@ unityroom が要求する **`Build.pck`** とは名前が違う。
 
 詳細は [#2](https://github.com/KOU050223/ur-uploader/issues/2)。
 
-**Unity（未検証）**
+**Unity**（§7・§8 で確認済み）
 
 `multiple: true` かつ `targets` が配列であることから、
 Unity は複数ファイル（`.wasm`/`.data`/`.js`/`.json`）を
@@ -439,3 +439,24 @@ GDExtension のアップロード後は自動で実行する。
 - Cloudflare が `Python-urllib` の User-Agent を 403（Error 1010）で弾く。
   Go の既定 UA や独自 UA は通る。実装では `ur-uploader/<version>` を名乗る
 - 自分のゲーム一覧は `/settings/games` から取得できる
+
+## 8. Unity の実アップロード（2026-12-28）
+
+Unity 6000.7.1f1 のプロジェクトで、ビルドからアップロード、ブラウザでの起動まで確認した。
+
+### エンジンのバージョン設定
+
+作成直後のゲームはエンジンのバージョンが未選択で、アップロード画面にアップローダが描画されない。
+`/games/<id>/settings/webgl_info` のフォーム（Rails、`_method=patch`、成功は 302）で設定できる。
+
+- `webgl_binary[engine]`: `unity` / `godot`
+- `webgl_binary[engine_version]`: Unity は `6000.7.x`、Godot は `4.7.1` の形式。
+  同じ名前の選択欄がエンジンごとにあり、`data-engine-only` を持つ祖先要素で見分ける
+- 表示サイズ・操作方法・メモリサイズなども同じフォームで保存されるため、現在の値をすべて送り返す
+- 表示サイズが空欄のままでも保存できる
+
+### Unity のビルド
+
+- Unity CLI（`~/.unity/bin/unity`）はエディタと名前が似ているが、`-batchmode` を受け付けない
+- 差分ビルドでは変更のない成果物が書き直されず、更新時刻で今回の出力かを判定できない。
+  成果物を退避しておくと、変更がなくても出力し直される

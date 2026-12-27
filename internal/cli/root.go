@@ -59,6 +59,7 @@ Godot / Unity でビルドし、unityroom にアップロードするまでを1�
 		newLoginCommand(),
 		newDeployCommand(),
 		newUploadCommand(),
+		newConfigureCommand(),
 		newBuildCommand(),
 		newGDExtensionCommand(),
 		newPurgeCacheCommand(),

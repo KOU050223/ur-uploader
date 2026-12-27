@@ -173,7 +173,9 @@ unityroom 側の仕様変更で動かなくなったときの切り分けにも�
 			var remote *unityroom.GameInfo
 			if client != nil && len(args) == 1 {
 				info, err := client.Inspect(ctx, args[0])
-				if err != nil {
+				if errors.Is(err, unityroom.ErrEngineNotSelected) {
+					fmt.Printf("- %s: エンジンのバージョンが未選択です（deploy の実行時に自動で設定します）\n", args[0])
+				} else if err != nil {
 					fail("%v", err)
 				} else {
 					remote = info

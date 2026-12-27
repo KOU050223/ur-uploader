@@ -93,8 +93,8 @@ func TestParseUploadProps_エンジン未選択を仕様変更と誤認しない
 	// エンジン未選択のとき、アップローダは描画されず data-props が1つも無い。
 	body := `<body class="pg_games-settings-webgl_uploads pg_games-settings-webgl_uploads_show">` +
 		`<div class="el_alert el_alert__warning">先に Webビルド設定 にて選択してください。</div></body>`
-	if _, err := parseUploadProps([]byte(body)); err != errEngineNotSelected {
-		t.Errorf("errEngineNotSelected を期待したが: %v", err)
+	if _, err := parseUploadProps([]byte(body)); err != ErrEngineNotSelected {
+		t.Errorf("ErrEngineNotSelected を期待したが: %v", err)
 	}
 }
 

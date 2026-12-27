@@ -73,8 +73,8 @@ type Target struct {
 // errGameNotFound は 404 を表す内部エラー。
 var errGameNotFound = errors.New("game not found")
 
-// errEngineNotSelected はエンジン未選択を表す内部エラー。
-var errEngineNotSelected = errors.New("エンジンが設定されていません")
+// ErrEngineNotSelected は unityroom 側でエンジンのバージョンが未選択であることを表す。
+var ErrEngineNotSelected = errors.New("エンジンのバージョンが選択されていません")
 
 // friendly は内部エラーを利用者向けの案内に変換する。
 func (c *Client) friendly(err error, permalink string) error {
@@ -82,12 +82,12 @@ func (c *Client) friendly(err error, permalink string) error {
 	case errors.Is(err, errGameNotFound):
 		return fmt.Errorf("ゲームが見つかりません: %s\n"+
 			"  ゲームURLの末尾（%s/games/<ここ>）を指定しているか確認してください", permalink, c.base)
-	case errors.Is(err, errEngineNotSelected):
+	case errors.Is(err, ErrEngineNotSelected):
 		return fmt.Errorf(
-			"unityroom側でエンジンのバージョンが選択されていません。\n"+
-				"  %s を開き、\n"+
-				"  Godot / Unity のバージョンを選択して保存してから再実行してください",
-			c.settingsURL(permalink, "webgl_info"))
+			"unityroom側で%w。\n"+
+				"  プロジェクトのディレクトリで `ur-uploader configure %s` を実行するか、\n"+
+				"  %s で Godot / Unity のバージョンを選択して保存してください",
+			err, permalink, c.settingsURL(permalink, "webgl_info"))
 	}
 	return err
 }

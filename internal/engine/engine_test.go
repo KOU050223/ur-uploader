@@ -295,3 +295,17 @@ func TestIsUnityEditor_リンク先の名前で見分ける(t *testing.T) {
 		t.Error("エディタへのリンクを受理しなかった")
 	}
 }
+
+func TestParseGodotVersion(t *testing.T) {
+	for in, want := range map[string]string{
+		"4.7.1.stable.official.a13da4feb\n": "4.7.1",
+		"4.8.stable.official.abc":           "4.8",
+	} {
+		if got, err := parseGodotVersion(in); err != nil || got != want {
+			t.Errorf("%q: got %q, err %v", in, got, err)
+		}
+	}
+	if got, err := parseGodotVersion("4.9.beta1.official.abc"); err == nil {
+		t.Errorf("開発版を受理した: %q", got)
+	}
+}

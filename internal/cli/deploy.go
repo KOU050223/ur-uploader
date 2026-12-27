@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -109,7 +110,8 @@ game-id は unityroom のゲームURLの末尾部分です。
   https://unityroom.com/games/my-game  ->  my-game
 
 ビルドの前に unityroom 側の設定（ログイン状態・エンジン設定）を確認するため、
-設定の不備でビルド時間を無駄にすることはありません。`,
+設定の不備でビルド時間を無駄にすることはありません。
+unityroom 側でエンジンのバージョンが未選択なら、プロジェクトに合わせて設定します。`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			src := source{noBuild: noBuild, pck: u.pck}
@@ -138,6 +140,14 @@ func runDeploy(ctx context.Context, permalink string, f *buildFlags, src source,
 
 	// 先に unityroom 側を確認する。ビルド後に落ちると時間を無駄にするため。
 	info, err := client.Inspect(ctx, permalink)
+	// 作成直後のゲームはエンジンが未選択なので、プロジェクトに合わせて設定する。
+	// 設定済みのものは変更しない。成果物を直接指定された場合はバージョンが分からない。
+	if errors.Is(err, unityroom.ErrEngineNotSelected) && src.pck == "" && src.buildDir == "" {
+		if err := configureFromProject(ctx, client, permalink, f); err != nil {
+			return err
+		}
+		info, err = client.Inspect(ctx, permalink)
+	}
 	if err != nil {
 		return err
 	}
