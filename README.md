@@ -24,6 +24,7 @@ https://unityroom.com/games/my-game
 - 単一バイナリで動作（ランタイム不要）
 - エンジンの自動判定と、**ビルド前の事前確認**（ログイン状態・unityroom 側のエンジン設定）
 - GDExtension（.so / .wasm）のアップロード
+- ゲームの新規登録と、公開設定の変更
 - unityroom 側のエンジン・バージョンの設定
 - ゲームのアイコンの設定（JPEG / GIF / PNG）
 - サーバーのキャッシュクリア
@@ -138,7 +139,16 @@ ur-uploader doctor <game-id>
 ログイン状態、unityroom 側のエンジン設定、ビルドに使うエンジンの有無を確認します。
 何もアップロードしません。
 
-### 3. デプロイ
+### 3. ゲームの登録（新しいゲームの場合）
+
+```bash
+ur-uploader create my-game --title "ゲーム名" --description "紹介文" --playtime 10
+```
+
+`my-game` はゲームページの URL になります。半角の英小文字・数字・ハイフン・アンダーバーが使えます。
+登録だけを行い、ビルドのアップロードや公開はしません。
+
+### 4. デプロイ
 
 ```bash
 # プロジェクトのディレクトリで
@@ -170,6 +180,8 @@ ur-uploader configure my-game
 | `deploy <game-id>` | ビルドしてアップロード |
 | `configure <game-id>` | unityroom 側のエンジンとバージョンをプロジェクトに合わせる |
 | `icon <game-id> <画像>` | ゲームのアイコンを設定する |
+| `create <game-id>` | ゲームを新規登録する（公開はしない） |
+| `publish <game-id>` | 公開設定を表示・変更する |
 | `build` | ビルドのみ |
 | `upload <game-id> <path>` | 既存の成果物をアップロード（Godot は pck、Unity は出力フォルダ） |
 | `gdextension upload <game-id> <file>...` | GDExtension の .so / .wasm をアップロード |
@@ -205,6 +217,24 @@ ur-uploader icon my-game icon.gif
 - **512KB 以下**にしてください。推奨サイズは 512×512px です（超える場合は unityroom 側で縮小されます）。
 - 画像は変換せず、そのまま送ります。
 - タイトルや紹介文など、ほかの設定は変更しません。
+
+### 公開設定
+
+```bash
+ur-uploader publish my-game                   # 現在の設定を表示
+ur-uploader publish my-game --level limited   # 変更
+```
+
+| `--level` | 設定 | 見られる人 |
+|---|---|---|
+| `private` | 非公開 | 投稿者だけ |
+| `limited` | 限定公開 | URL を知っている人（一覧や検索には出ない） |
+| `public` | 一般公開 | 誰でも（一覧に出る） |
+
+- `public` にするときは確認を求めます。CI などでは `--yes` で省略できます。
+- 一般公開するには、先にビルドのアップロード、アイコンの設定、実況ポリシーの設定が必要です。
+  実況ポリシーは unityroom の画面で設定してください。足りないものがあれば、理由を表示して止まります。
+- `deploy` や `upload` が公開設定を変えることはありません。
 
 ## 事前準備
 

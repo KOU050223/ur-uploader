@@ -5,8 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
-	"net/http"
 	neturl "net/url"
 	"regexp"
 	"slices"
@@ -71,22 +69,13 @@ func (c *Client) SetEngine(ctx context.Context, permalink, engine, version strin
 	form.values.Set(fieldEngine, engine)
 	form.values.Set(fieldEngineVersion, choice)
 	pageURL := c.settingsURL(permalink, "webgl_info")
-	req, err := c.newRequest(ctx, http.MethodPost, c.base+form.action, strings.NewReader(form.values.Encode()), page.jar)
-	if err != nil {
-		return "", err
-	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("Origin", c.base)
-	req.Header.Set("Referer", pageURL)
-	resp, err := c.page.Do(req)
+	resp, err := c.submitForm(ctx, form.action, form.values, pageURL, page.jar)
 	if err != nil {
 		return "", fmt.Errorf("エンジン設定の送信に失敗しました: %w", err)
 	}
-	defer resp.Body.Close()
-	io.Copy(io.Discard, resp.Body)
-	if resp.StatusCode < 200 || resp.StatusCode >= 400 {
+	if resp.status < 200 || resp.status >= 400 {
 		return "", fmt.Errorf("エンジンを設定できませんでした (status=%d)。\n"+
-			"  %s を開いて設定してください", resp.StatusCode, pageURL)
+			"  %s を開いて設定してください", resp.status, pageURL)
 	}
 
 	// 入力エラーでも 200 で画面が返ることがあるため、保存されたことを読み直して確かめる。
@@ -142,14 +131,20 @@ func parseSettingsForm(body []byte) (*settingsForm, error) {
 
 // findSettingsForm は設定画面 page のフォームを探す。無ければ nil。
 func findSettingsForm(body []byte, page string) *html.Node {
+	// 送信先はログイン情報を送る相手なので、unityroom 内のパスに限る。
+	return findForm(body, func(action string) bool {
+		return strings.HasPrefix(action, "/games/") && strings.HasSuffix(action, "/settings/"+page)
+	})
+}
+
+// findForm は送信先が match に合うフォームを探す。無ければ nil。
+func findForm(body []byte, match func(action string) bool) *html.Node {
 	doc, err := html.Parse(bytes.NewReader(body))
 	if err != nil {
 		return nil
 	}
 	for n := range doc.Descendants() {
-		// 送信先はログイン情報を送る相手なので、unityroom 内のパスに限る。
-		if action := attr(n, "action"); n.Type == html.ElementNode && n.Data == "form" &&
-			strings.HasPrefix(action, "/games/") && strings.HasSuffix(action, "/settings/"+page) {
+		if n.Type == html.ElementNode && n.Data == "form" && match(attr(n, "action")) {
 			return n
 		}
 	}
