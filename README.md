@@ -334,7 +334,8 @@ public static class BuildScript
 
 </details>
 
-ビルドには、Unity Hub でインストールした、プロジェクトと同じバージョンの Unity を使います（macOS）。
+ビルドには、Unity Hub でインストールした、プロジェクトと同じバージョンの Unity を使います（macOS / Windows / Linux）。
+Hub でインストール先を変えている場合も、その場所から探します。
 見つからない場合や別の Unity を使う場合は、`--unity-path` で指定してください。
 
 ```bash
